@@ -91,7 +91,11 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-anon-key-here
 ### Step 3: Run SQL Schema & Permissions
 1. Open your Supabase Dashboard and click on **SQL Editor**.
 2. Open `supabase/schema.sql` from this repository, paste the entire content, and click **Run**.
-3. Open `supabase/fix_permissions.sql`, paste the entire content, and click **Run** (this ensures public read/write permissions for property views, inquiries, and seller contact columns).
+3. Then run every file in `supabase/migrations/` in number order (starting with `001_secure_access_rules.sql`). These lock down who can read and change data. Each file is safe to run more than once.
+4. Make yourself an admin (after signing up on the site):
+   `UPDATE public.profiles SET role = 'admin' WHERE email = 'you@example.com';`
+
+> The old `fix_permissions.sql` has been removed: it opened every table to anyone, including logged-out visitors. If it was ever run on a database, running the migrations above replaces its rules.
 
 ### Step 4: Enable Automated 90-Day Purge Cron
 1. In the Supabase SQL Editor, run `supabase/cron_setup.sql`.
