@@ -1,6 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 import { propertiesData } from '../data/properties';
 import { LISTING_RULES } from '../config/listingRules';
+import { PLAN_PRICES } from '../config/payments';
+
+const PLAN_RANK = { Free: 1, Paid: 2, Premium: 3 };
 
 // Read Supabase credentials from environment (supports both Vite and Next prefixes)
 const supabaseUrl =
@@ -265,6 +268,14 @@ export function normalizeProperty(raw) {
     locationUrl: locationUrl,
     rejection_reason: raw.rejection_reason || '',
     reviewed_at: raw.reviewed_at || null,
+    // Offline payment for Paid/Premium plans (migration 009)
+    payment_status: raw.payment_status || 'not_required',
+    payment_amount: raw.payment_amount != null ? Number(raw.payment_amount) : null,
+    payment_method: raw.payment_method || '',
+    payment_reference: raw.payment_reference || '',
+    payment_note: raw.payment_note || '',
+    payment_submitted_at: raw.payment_submitted_at || null,
+    payment_confirmed_at: raw.payment_confirmed_at || null,
   };
 }
 
@@ -574,6 +585,12 @@ export async function createPropertyListing(propertyData, user) {
       owner_phone: propertyData.ownerPhone || null,
       location_url: propertyData.locationUrl || propertyData.location_url || null,
       user_id: user.id,
+      // Paid plans: how the seller paid offline (the database sets the status)
+      ...(plan !== 'Free' && {
+        payment_method: propertyData.paymentMethod || null,
+        payment_reference: propertyData.paymentReference || null,
+        payment_note: propertyData.paymentNote || null,
+      }),
     };
 
     try {
@@ -598,6 +615,17 @@ export async function createPropertyListing(propertyData, user) {
     ownerPhone: propertyData.ownerPhone || user?.phone || '',
     ownerEmail: propertyData.ownerEmail || user?.email || '',
     locationUrl: propertyData.locationUrl || propertyData.location_url || '',
+    // Same rule as the database: a plan above the account's plan awaits payment
+    ...((PLAN_RANK[plan] || 1) > (PLAN_RANK[user?.current_plan] || 1)
+      ? {
+          payment_status: 'awaiting',
+          payment_amount: PLAN_PRICES[plan],
+          payment_method: propertyData.paymentMethod || '',
+          payment_reference: propertyData.paymentReference || '',
+          payment_note: propertyData.paymentNote || '',
+          payment_submitted_at: propertyData.paymentReference ? now.toISOString() : null,
+        }
+      : {}),
   });
 
   const props = loadLocalProperties();
@@ -894,6 +922,10 @@ export async function updatePropertyListing(id, updates) {
     ...(updates.ownerEmail !== undefined && { owner_email: updates.ownerEmail }),
     ...(updates.ownerPhone !== undefined && { owner_phone: updates.ownerPhone }),
     ...(updates.locationUrl !== undefined && { location_url: updates.locationUrl }),
+    ...(updates.paymentMethod !== undefined && { payment_method: updates.paymentMethod || null }),
+    ...(updates.paymentReference !== undefined && { payment_reference: updates.paymentReference || null }),
+    ...(updates.paymentNote !== undefined && { payment_note: updates.paymentNote || null }),
+    ...(updates.payment_status !== undefined && { payment_status: updates.payment_status }),
     updated_at: new Date().toISOString(),
   };
 
@@ -922,6 +954,19 @@ export async function updatePropertyListing(id, updates) {
   const props = loadLocalProperties();
   const idx = props.findIndex((p) => String(p.id) === String(id));
   if (idx !== -1) {
+    const before = props[idx];
+    if (before.payment_status === 'awaiting' && ['received', 'waived'].includes(cleanPayload.payment_status)) {
+      const days = before.plan === 'Premium' ? 365 : before.plan === 'Paid' ? 180 : LISTING_RULES.freeListingDays;
+      cleanPayload.payment_confirmed_at = new Date().toISOString();
+      cleanPayload.expires_at = new Date(Date.now() + days * 86400000).toISOString();
+    }
+    if (cleanPayload.status === 'active' && before.status !== 'active'
+        && (cleanPayload.payment_status || before.payment_status) === 'awaiting') {
+      return { success: false, error: 'Confirm (or waive) the payment for this listing before approving it.' };
+    }
+    if (cleanPayload.payment_reference !== undefined || cleanPayload.payment_method !== undefined) {
+      cleanPayload.payment_submitted_at = new Date().toISOString();
+    }
     props[idx] = normalizeProperty({
       ...props[idx],
       ...cleanPayload,
@@ -959,6 +1004,26 @@ export async function rejectPropertyListing(id, reason) {
     status: 'rejected',
     verified: false,
     rejection_reason: clean,
+  });
+}
+
+/**
+ * Admin: record that an offline payment arrived ('received') or isn't needed
+ * ('waived'). The listing's paid period starts now. Back to 'awaiting' undoes it.
+ */
+export async function setListingPayment(id, paymentStatus) {
+  if (!['received', 'waived', 'awaiting'].includes(paymentStatus)) {
+    return { success: false, error: 'Unknown payment status.' };
+  }
+  return updatePropertyListing(id, { payment_status: paymentStatus });
+}
+
+/** Seller: say how and when they paid offline. */
+export async function submitPaymentReference(id, { method, reference, note }) {
+  return updatePropertyListing(id, {
+    paymentMethod: method || null,
+    paymentReference: (reference || '').trim() || null,
+    paymentNote: (note || '').trim() || null,
   });
 }
 

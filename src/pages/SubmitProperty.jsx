@@ -2,13 +2,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import ScrollReveal from '../components/common/ScrollReveal';
 import MediaUploader from '../components/common/MediaUploader';
-import PaymentStep from '../components/common/PaymentStep';
+import PaymentStep, { PaymentInstructions } from '../components/common/PaymentStep';
+import { PAYMENT_METHOD_LABELS, formatUsd, paymentMemo } from '../config/payments';
 import { LISTING_RULES } from '../config/listingRules';
 import { useAuth } from '../context/AuthContext';
 import { createPropertyListing, CATEGORY_FALLBACK_IMAGES } from '../lib/supabase';
 import { uploadListingMedia, removeListingMedia, validateVideos } from '../lib/media';
 
-// Paid plans go through checkout before the listing is saved; Free skips it.
+// Paid plans show offline payment details before the listing is saved; Free skips it.
 const PAID_PLANS = {
   Paid: {
     name: 'Paid Verified',
@@ -123,17 +124,17 @@ export default function SubmitProperty() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    publishListing();
+    publishListing(null);
   };
 
-  // Called by the checkout once payment succeeds. Returns false on failure so
-  // the checkout re-enables its button and the seller can retry.
+  // Called by the payment step. Returns false on failure so it re-enables its
+  // button and the seller can retry.
   const handlePaid = async (result) => {
     setPayment(result);
-    return publishListing();
+    return publishListing(result);
   };
 
-  const publishListing = async () => {
+  const publishListing = async (paymentInfo = null) => {
     setSubmitting(true);
     setSubmitError('');
 
@@ -189,6 +190,9 @@ export default function SubmitProperty() {
         ownerPhone: formData.ownerPhone,
         hasDeed: formData.hasDeed,
         hasTaxReceipt: formData.hasTaxReceipt,
+        paymentMethod: paymentInfo?.method || null,
+        paymentReference: paymentInfo?.reference || null,
+        paymentNote: paymentInfo?.note || null,
       }, user);
 
       if (!res.success) {
@@ -299,16 +303,25 @@ export default function SubmitProperty() {
                 </div>
               )}
 
-              {payment && (
-                <div className="max-w-md mx-auto rounded-2xl border border-[#2B2B2B]/15 bg-[#F6F6F6] p-4 text-left text-xs space-y-1.5">
-                  <p className="font-bold text-[#111111] flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true" />
-                    Payment confirmed
+              {createdListing?.payment_status === 'awaiting' && (
+                <div className="max-w-md mx-auto rounded-2xl border border-amber-300 bg-amber-50 p-4 text-left text-xs space-y-3">
+                  <p className="font-bold text-amber-900 flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true" />
+                    Awaiting payment: {formatUsd(createdListing.payment_amount ?? paidPlan?.price)}
                   </p>
-                  <div className="flex justify-between"><span className="text-[#555555]">Plan</span><span className="font-semibold text-[#111111]">{paidPlan?.name}</span></div>
-                  <div className="flex justify-between"><span className="text-[#555555]">Amount</span><span className="font-semibold text-[#111111]">${payment.amount.toFixed(2)}</span></div>
-                  <div className="flex justify-between"><span className="text-[#555555]">Card</span><span className="font-semibold text-[#111111]">{payment.brand} •••• {payment.last4}</span></div>
-                  <div className="flex justify-between"><span className="text-[#555555]">Receipt</span><span className="font-mono font-semibold text-[#111111]">{payment.receipt}</span></div>
+                  {payment?.reference ? (
+                    <p className="text-amber-900">
+                      Thanks. We'll match your {PAYMENT_METHOD_LABELS[payment.method] || 'payment'} (ref{' '}
+                      <span className="font-mono font-bold">{payment.reference}</span>) and then review your listing.
+                    </p>
+                  ) : (
+                    <>
+                      <PaymentInstructions amount={createdListing.payment_amount ?? paidPlan?.price} reference={paymentMemo(createdListing.id)} />
+                      <p className="text-amber-900">
+                        After paying, add your confirmation number from your seller dashboard so we can match it.
+                      </p>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -617,7 +630,7 @@ export default function SubmitProperty() {
                       Step 3: Select Plan & Launch Post
                     </h3>
                     <p className="text-xs text-[#555555] mt-1">
-                      Pick your syndication tier. Free listings publish instantly; paid plans continue to a quick secure checkout.
+                      Pick your plan. Free listings go straight to review; Paid and Premium show how to pay by bank transfer, Zelle or check, and go live once we confirm your payment.
                     </p>
                   </div>
 
@@ -773,7 +786,7 @@ export default function SubmitProperty() {
                         : submitting
                         ? 'Publishing Listing...'
                         : paidPlan
-                        ? `Continue to Payment · $${paidPlan.price} →`
+                        ? `Continue · pay $${paidPlan.price} offline →`
                         : 'Publish Free Listing →'}
                     </button>
                   </div>

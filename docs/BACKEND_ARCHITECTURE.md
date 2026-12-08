@@ -15,9 +15,14 @@ This document outlines the complete backend architecture, database schema, authe
   - `current_plan`: The active syndication tier (`Free`, `Paid`, `Premium`).
   - `plan_selected_at`: Timestamp of tier selection.
 
-### 1.2 Zero-Barrier Plan Selection (No Payment Gateway)
-- As requested, **no payment gateway or checkout wall is enforced**. Users directly select their desired plan during account creation, listing creation, or anytime inside the Seller Dashboard.
-- Plans activate instantaneously:
+### 1.2 Plans and Offline Payment (no card payments)
+- Plans are chosen **per listing** when it is created.
+- **Paid and Premium are paid offline** (bank transfer, Zelle or check; migration 009):
+  - The listing is saved as *awaiting payment*. The seller sees the payment details and a memo code (`TW-xxxxxxxx`) and can add a confirmation number from their dashboard.
+  - An admin clicks **Mark paid** (or **Waive**) in the admin dashboard. Only then can the listing be approved; the database enforces this. The plan's days start counting from that moment.
+  - **Before launch, fill in the company's real payment details in `src/config/payments.js`.** Methods left empty are hidden; if all are empty, sellers are told the team will email instructions.
+  - Prices live in two places that must match: `src/config/payments.js` and `public.plan_price()` in migration 009.
+- Plans:
   - **Free Plan ($0)**: Designed for individual homeowners. **Posts automatically expire and are erased after 45 days**.
   - **Paid Verified ($49)**: Verified Deed badge, 180-day duration, prioritized search ranking.
   - **Premium Elite ($129)**: Full-year 365-day nationwide syndication and top homepage spotlight.

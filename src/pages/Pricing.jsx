@@ -79,6 +79,11 @@ export default function Pricing() {
         ))}
       </div>
 
+      <p className="text-center text-xs text-[#555555] font-medium max-w-2xl mx-auto">
+        Plans are per listing. Paid and Premium are paid by bank transfer, Zelle or check (no card needed); your
+        listing goes live, and its days start counting, once we confirm your payment.
+      </p>
+
       {/* Comparison Matrix Table */}
       <ScrollReveal direction="up" delay={200}>
         <div className="glass-panel-luxury p-6 sm:p-10 rounded-3xl border border-[#2B2B2B]/15 bg-white shadow-xl">

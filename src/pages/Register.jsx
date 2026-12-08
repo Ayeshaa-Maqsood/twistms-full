@@ -53,7 +53,8 @@ export default function Register() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
-      navigate(isBuyer ? '/account' : '/dashboard');
+      // Sellers who picked a paid plan go straight to listing a property on it
+      navigate(isBuyer ? '/account' : formData.plan === 'Free' ? '/dashboard' : `/submit?plan=${formData.plan}`);
     } catch (err) {
       setError(err.message || 'Registration failed.');
     } finally {
@@ -74,7 +75,7 @@ export default function Register() {
           <p className="text-xs text-[#555555] max-w-xl mx-auto">
             {isBuyer
               ? 'Save properties across devices and keep every message you send to sellers in one place.'
-              : 'Choose your syndication plan with zero payment barrier. Free plan listings automatically expire after 45 days.'}
+              : 'Free listings stay live for 45 days. Paid and Premium listings last longer and are paid by bank transfer, Zelle or check.'}
           </p>
         </div>
       </ScrollReveal>
@@ -196,15 +197,15 @@ export default function Register() {
               </div>
             </div>
 
-            {/* Choose Plan (No payment gateway needed - direct pick!) */}
+            {/* Plan of interest: plans are chosen and paid per listing */}
             {!isBuyer && (
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[#2B2B2B]/10 pb-2">
                 <h2 className="text-sm font-mono uppercase font-bold text-[#111111] tracking-wider">
-                  2. Choose Your Account Plan (Instant Access — No Credit Card Required)
+                  2. Which Plan Will You List On?
                 </h2>
                 <span className="text-[11px] text-[#6E6E6E] font-medium mt-1 sm:mt-0">
-                  Select any tier to activate immediately
+                  You choose (and pay, if needed) for each listing
                 </span>
               </div>
 
@@ -310,7 +311,7 @@ export default function Register() {
                   ? 'Creating Your Account...'
                   : isBuyer
                   ? 'Create Buyer Account'
-                  : `Register & Activate ${formData.plan} Plan`}
+                  : formData.plan === 'Free' ? 'Create Seller Account' : `Create Account & List on ${formData.plan}`}
                 <span>→</span>
               </button>
             </div>

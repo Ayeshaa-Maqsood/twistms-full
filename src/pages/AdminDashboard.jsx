@@ -8,7 +8,9 @@ import {
   updateInquiryStatus,
   rejectPropertyListing,
   isPendingReview,
+  setListingPayment,
 } from '../lib/supabase';
+import { PAYMENT_METHOD_LABELS, formatUsd, paymentMemo } from '../config/payments';
 import ScrollReveal from '../components/common/ScrollReveal';
 import EditPropertyModal from '../components/common/EditPropertyModal';
 import ContactMessagesPanel from '../components/admin/ContactMessagesPanel';
@@ -103,6 +105,23 @@ export default function AdminDashboard() {
       setActionIsError(true);
     }
     await loadData(); // also undoes the optimistic change if it failed
+    setTimeout(() => setActionMessage(''), 6000);
+  };
+
+  // Offline payments: admin confirms the money arrived (or waives it)
+  const handlePayment = async (prop, status) => {
+    const question = status === 'received'
+      ? `Confirm you received ${formatUsd(prop.payment_amount)} for "${prop.title}"? Its ${prop.plan} period starts now.`
+      : `Waive the ${formatUsd(prop.payment_amount)} payment for "${prop.title}"? Its ${prop.plan} period starts now.`;
+    if (!window.confirm(question)) return;
+    const res = await setListingPayment(prop.id, status);
+    setActionMessage(
+      res.success
+        ? `Payment ${status === 'received' ? 'marked as received' : 'waived'}. You can now approve the listing.`
+        : res.error
+    );
+    setActionIsError(!res.success);
+    await loadData();
     setTimeout(() => setActionMessage(''), 6000);
   };
 
@@ -599,6 +618,36 @@ export default function AdminDashboard() {
                             <p className="text-[10px] text-gray-500 font-normal">
                               Tier: {prop.plan}
                             </p>
+                            {prop.payment_status === 'awaiting' && (
+                              <div className="mt-2 space-y-1 font-sans font-normal max-w-[200px]">
+                                <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                  Awaiting {formatUsd(prop.payment_amount)}
+                                </span>
+                                <p className="text-[10px] text-gray-600">Memo code: <span className="font-mono font-bold">{paymentMemo(prop.id)}</span></p>
+                                {prop.payment_reference || prop.payment_method ? (
+                                  <p className="text-[10px] text-gray-700">
+                                    Seller says: {PAYMENT_METHOD_LABELS[prop.payment_method] || 'paid'}
+                                    {prop.payment_reference && <> · ref <span className="font-mono font-bold">{prop.payment_reference}</span></>}
+                                  </p>
+                                ) : (
+                                  <p className="text-[10px] text-gray-500">No payment details from the seller yet</p>
+                                )}
+                                {prop.payment_note && <p className="text-[10px] text-gray-600 italic line-clamp-2" title={prop.payment_note}>"{prop.payment_note}"</p>}
+                                <div className="flex gap-1.5 pt-1">
+                                  <button type="button" onClick={() => handlePayment(prop, 'received')} className="px-2 py-1 rounded-md bg-[#111111] text-white text-[10px] font-bold cursor-pointer">
+                                    Mark paid
+                                  </button>
+                                  <button type="button" onClick={() => handlePayment(prop, 'waived')} className="px-2 py-1 rounded-md border border-gray-300 text-[10px] font-bold cursor-pointer">
+                                    Waive
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                            {(prop.payment_status === 'received' || prop.payment_status === 'waived') && (
+                              <p className="mt-1 text-[10px] font-sans font-bold text-emerald-700">
+                                ✓ {prop.payment_status === 'received' ? `Paid ${formatUsd(prop.payment_amount)}` : 'Payment waived'}
+                              </p>
+                            )}
                           </td>
 
                           {/* Verification & Status */}
@@ -644,8 +693,13 @@ export default function AdminDashboard() {
                                   <button
                                     type="button"
                                     onClick={(e) => handleVerify(e, prop.id, true)}
-                                    className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold shadow-sm cursor-pointer transition-colors"
-                                    title="Approve this deed and publish live to the website"
+                                    disabled={prop.payment_status === 'awaiting'}
+                                    className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold shadow-sm cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                    title={
+                                      prop.payment_status === 'awaiting'
+                                        ? 'Mark the payment as received (or waive it) first'
+                                        : 'Approve this deed and publish live to the website'
+                                    }
                                   >
                                     ✓ Verify & Publish
                                   </button>

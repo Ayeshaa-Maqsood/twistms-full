@@ -9,10 +9,11 @@ import {
 } from '../lib/supabase';
 import ScrollReveal from '../components/common/ScrollReveal';
 import EditPropertyModal from '../components/common/EditPropertyModal';
+import ListingPaymentStatus from '../components/common/ListingPaymentStatus';
 import { LISTING_RULES } from '../config/listingRules';
 
 export default function SellerDashboard() {
-  const { user, profile, currentPlan, selectPlan, signOut } = useAuth();
+  const { user, profile, currentPlan, signOut } = useAuth();
   const navigate = useNavigate();
 
   const [dashboardData, setDashboardData] = useState({
@@ -32,7 +33,6 @@ export default function SellerDashboard() {
   const [loadError, setLoadError] = useState('');
   const [seeding, setSeeding] = useState(false);
   const [activeTab, setActiveTab] = useState('listings'); // 'listings' | 'inquiries' | 'plan'
-  const [planMessage, setPlanMessage] = useState(null); // { ok, text }
   const [listingSearch, setListingSearch] = useState('');
   const [copiedId, setCopiedId] = useState(null);
   const [editingProperty, setEditingProperty] = useState(null);
@@ -75,14 +75,8 @@ export default function SellerDashboard() {
     }
   };
 
-  const handlePlanChange = async (newPlan) => {
-    const res = await selectPlan(newPlan);
-    setPlanMessage(res.success
-      ? { ok: true, text: `Your account has been switched to ${newPlan} plan!` }
-      : { ok: false, text: res.error });
-    await loadDashboard();
-    setTimeout(() => setPlanMessage(null), 4500);
-  };
+  // Plans are chosen per listing; Paid/Premium are paid offline (migration 009)
+  const handlePlanChange = (plan) => navigate(`/submit?plan=${plan}`);
 
   const handleToggleInquiryStatus = async (inqId, currentStatus) => {
     const nextStatus = currentStatus === 'unread' ? 'contacted' : 'unread';
@@ -176,14 +170,14 @@ export default function SellerDashboard() {
             <span className="text-xl">⏳</span>
             <div>
               <span className="font-bold">Free Plan Active: </span>
-              <span>All posts on the Free Plan remain syndicated for exactly 45 days and are then automatically erased. Upgrade anytime with 1 click.</span>
+              <span>All posts on the Free Plan remain syndicated for exactly 45 days and are then automatically erased. Want longer? Choose Paid or Premium when you list a property.</span>
             </div>
           </div>
           <button
             onClick={() => setActiveTab('plan')}
             className="px-3.5 py-1.5 rounded-lg bg-amber-900 text-white font-bold text-[11px] hover:bg-black transition-all shrink-0 cursor-pointer"
           >
-            Upgrade Plan (Instant — No Card)
+            See Plans
           </button>
         </div>
       )}
@@ -444,11 +438,16 @@ export default function SellerDashboard() {
                                   </span>
                                 )}
                               </div>
+                              <ListingPaymentStatus listing={prop} onSaved={loadDashboard} />
                             </div>
                           </td>
 
                           <td className="py-4 px-4">
-                            {isExpired ? (
+                            {prop.payment_status === 'awaiting' ? (
+                              <span className="text-[11px] text-[#555555] font-semibold">
+                                {maxDays} days, starting when payment is confirmed
+                              </span>
+                            ) : isExpired ? (
                               <span className="text-red-600 font-bold text-[11px] flex items-center gap-1">
                                 <span className="w-2 h-2 rounded-full bg-red-600" />
                                 Expired (Erased)
@@ -594,27 +593,17 @@ export default function SellerDashboard() {
         </div>
       )}
 
-      {/* TAB 3: PLAN SELECTION (DIRECT PICK - NO PAYMENT GATEWAY!) */}
+      {/* TAB 3: PLANS (chosen per listing; Paid/Premium are paid offline) */}
       {activeTab === 'plan' && (
         <div className="space-y-6">
           <div>
             <h2 className="text-xl font-bold text-[#111111] font-editorial">
-              Account Syndication Plan
+              Listing Plans
             </h2>
             <p className="text-xs text-[#555555] mt-1">
-              Select any tier below to instantly update your account. No payment gateway or credit card required.
+              You choose a plan for each listing when you create it. Paid and Premium listings are paid by bank transfer, Zelle or check, and go live once we confirm your payment.
             </p>
           </div>
-
-          {planMessage && (
-            <div className={`p-4 rounded-xl border text-xs font-bold ${
-              planMessage.ok
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-amber-50 border-amber-300 text-amber-900'
-            }`}>
-              {planMessage.ok ? '✓ ' : ''}{planMessage.text}
-            </div>
-          )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* Free Plan */}
@@ -650,14 +639,13 @@ export default function SellerDashboard() {
               <div className="mt-8 pt-4 border-t border-[#2B2B2B]/10">
                 <button
                   onClick={() => handlePlanChange('Free')}
-                  disabled={currentPlan === 'Free'}
                   className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-all ${
                     currentPlan === 'Free'
-                      ? 'bg-gray-100 text-gray-400 cursor-default'
+                      ? 'btn-luxury'
                       : 'btn-luxury'
                   }`}
                 >
-                  {currentPlan === 'Free' ? 'Active Plan' : 'Select Free Plan'}
+                  List a Free property
                 </button>
               </div>
             </div>
@@ -683,7 +671,7 @@ export default function SellerDashboard() {
                   )}
                 </div>
                 <div className="mt-4 text-3xl font-extrabold text-[#111111] font-editorial">$49</div>
-                <p className="text-xs text-[#666666] mt-1">Direct pick — zero payment barrier</p>
+                <p className="text-xs text-[#666666] mt-1">Per listing, paid offline</p>
 
                 <div className="mt-6 space-y-2.5 text-xs text-[#222222]">
                   <p className="font-bold text-emerald-700 flex items-center gap-1.5">
@@ -698,14 +686,13 @@ export default function SellerDashboard() {
               <div className="mt-8 pt-4 border-t border-[#2B2B2B]/10">
                 <button
                   onClick={() => handlePlanChange('Paid')}
-                  disabled={currentPlan === 'Paid'}
                   className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-all ${
                     currentPlan === 'Paid'
-                      ? 'bg-gray-100 text-gray-400 cursor-default'
+                      ? 'btn-luxury'
                       : 'btn-luxury'
                   }`}
                 >
-                  {currentPlan === 'Paid' ? 'Active Plan' : 'Switch to Paid Verified'}
+                  List a property on Paid Verified
                 </button>
               </div>
             </div>
@@ -746,14 +733,13 @@ export default function SellerDashboard() {
               <div className="mt-8 pt-4 border-t border-[#2B2B2B]/10">
                 <button
                   onClick={() => handlePlanChange('Premium')}
-                  disabled={currentPlan === 'Premium'}
                   className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-all ${
                     currentPlan === 'Premium'
-                      ? 'bg-gray-100 text-gray-400 cursor-default'
+                      ? 'btn-luxury'
                       : 'btn-luxury'
                   }`}
                 >
-                  {currentPlan === 'Premium' ? 'Active Plan' : 'Switch to Premium Elite'}
+                  List a property on Premium Elite
                 </button>
               </div>
             </div>
