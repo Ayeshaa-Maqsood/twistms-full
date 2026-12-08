@@ -132,6 +132,8 @@ export function AuthProvider({ children }) {
         email,
         password,
         options: {
+          // Where the "confirm your email" link sends people back to
+          emailRedirectTo: `${window.location.origin}/login?confirmed=1`,
           data: {
             full_name: fullName,
             phone,
@@ -141,11 +143,14 @@ export function AuthProvider({ children }) {
       });
       if (error) {
         if (error.message && error.message.toLowerCase().includes('rate limit')) {
-          throw new Error('Supabase email rate limit exceeded. Please disable "Confirm email" in your Supabase Dashboard under Authentication -> Providers -> Email.');
+          // Supabase's built-in mailer allows only a few emails per hour; set up
+          // custom SMTP in Supabase (Authentication -> Emails) before launch.
+          throw new Error('Too many sign-up attempts right now. Please try again in a few minutes.');
         }
         throw error;
       }
-      return data;
+      // With "Confirm email" on, there is no session until the link is clicked
+      return { ...data, needsEmailConfirmation: !data.session };
     }
 
     // Local fallback registration
@@ -186,6 +191,36 @@ export function AuthProvider({ children }) {
     setProfile(existing);
     localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(existing));
     return { user: existing };
+  }
+
+  // Email a password-reset link. Always reports success (when the request went
+  // through) so the form doesn't reveal which emails have accounts.
+  async function requestPasswordReset(email) {
+    if (!isSupabaseConfigured) {
+      return { success: false, error: 'Password reset needs the live database (offline demo mode).' };
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    if (error && !/user not found/i.test(error.message)) {
+      return {
+        success: false,
+        error: /rate limit/i.test(error.message)
+          ? 'Too many requests right now. Please try again in a few minutes.'
+          : error.message,
+      };
+    }
+    return { success: true };
+  }
+
+  // Set a new password for the signed-in user (used by the reset link page)
+  async function updatePassword(newPassword) {
+    if (!isSupabaseConfigured) {
+      return { success: false, error: 'Password changes need the live database (offline demo mode).' };
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) return { success: false, error: error.message };
+    return { success: true };
   }
 
   // Sign out
@@ -267,6 +302,8 @@ export function AuthProvider({ children }) {
         isAdmin,
         signUp,
         signIn,
+        requestPasswordReset,
+        updatePassword,
         signOut,
         selectPlan,
         updateProfile,

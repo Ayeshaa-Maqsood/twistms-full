@@ -95,6 +95,14 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-anon-key-here
 4. Make yourself an admin (after signing up on the site):
    `UPDATE public.profiles SET role = 'admin' WHERE email = 'you@example.com';`
 
+### Step 3b: Auth email settings (Supabase Dashboard → Authentication)
+1. **URL Configuration** → set **Site URL** to the live domain (e.g. `https://twistmsproperties.com`) and add these **Redirect URLs**:
+   - `https://twistmsproperties.com/login`
+   - `https://twistmsproperties.com/reset-password`
+   - `http://localhost:5173/**` (local development)
+2. **Providers → Email** → keep **Confirm email** ON. Sign-up shows a "check your email" screen and the link returns to `/login?confirmed=1`.
+3. **Emails → SMTP Settings** → connect a real email sender (e.g. the domain's mailbox, Resend, or SendGrid). Supabase's built-in sender only allows a few emails per hour and is meant for testing.
+
 > The old `fix_permissions.sql` has been removed: it opened every table to anyone, including logged-out visitors. If it was ever run on a database, running the migrations above replaces its rules.
 
 ### Step 4: Enable Automated 45-Day Purge Cron

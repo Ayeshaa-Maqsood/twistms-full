@@ -13,6 +13,8 @@ export default function Login() {
   const location = useLocation();
   // Page the visitor was trying to open before being sent to login
   const returnTo = location.state?.from || '/dashboard';
+  // Set by the link in the "confirm your email" message
+  const justConfirmed = new URLSearchParams(location.search).get('confirmed') === '1';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -22,7 +24,11 @@ export default function Login() {
       await signIn({ email, password });
       navigate(returnTo, { replace: true });
     } catch (err) {
-      setError(err.message || 'Invalid email or password.');
+      setError(
+        /email not confirmed/i.test(err.message || '')
+          ? 'Please confirm your email first. Check your inbox for the link we sent when you signed up.'
+          : err.message || 'Invalid email or password.'
+      );
     } finally {
       setLoading(false);
     }
@@ -56,6 +62,11 @@ export default function Login() {
 
       <ScrollReveal direction="up" delay={50}>
         <div className="glass-panel-luxury p-8 rounded-3xl border border-[#2B2B2B]/15 bg-white shadow-xl">
+          {justConfirmed && !error && (
+            <div className="mb-5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
+              Your email is confirmed. Sign in to continue.
+            </div>
+          )}
           {error && (
             <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
               {error}
@@ -82,6 +93,9 @@ export default function Login() {
                 <label className="block text-[11px] font-mono text-[#111111] uppercase font-bold">
                   Password
                 </label>
+                <Link to="/forgot-password" className="text-[11px] font-semibold text-[#555555] underline hover:text-black">
+                  Forgot password?
+                </Link>
               </div>
               <input
                 type="password"

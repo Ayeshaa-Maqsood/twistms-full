@@ -20,6 +20,8 @@ import PropertyDetail from './pages/PropertyDetail';
 import SubmitProperty from './pages/SubmitProperty';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
 import SellerDashboard from './pages/SellerDashboard';
 import AdminDashboard from './pages/AdminDashboard';
 
@@ -49,6 +51,8 @@ function App() {
                     <Route path="/property/:id" element={<PropertyDetail />} />
                     <Route path="/login" element={<Login />} />
                     <Route path="/register" element={<Register />} />
+                    <Route path="/forgot-password" element={<ForgotPassword />} />
+                    <Route path="/reset-password" element={<ResetPassword />} />
                     <Route path="/dashboard" element={<RequireAuth><SellerDashboard /></RequireAuth>} />
                     <Route path="/admin" element={<RequireAuth requireAdmin><AdminDashboard /></RequireAuth>} />
                   </Routes>

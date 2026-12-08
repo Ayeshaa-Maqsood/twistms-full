@@ -14,6 +14,7 @@ export default function Register() {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
   const { signUp } = useAuth();
   const navigate = useNavigate();
 
@@ -31,7 +32,7 @@ export default function Register() {
     setError('');
     setLoading(true);
     try {
-      await signUp({
+      const res = await signUp({
         email: formData.email,
         password: formData.password,
         fullName: formData.fullName,
@@ -39,6 +40,11 @@ export default function Register() {
         role: 'seller',
         plan: formData.plan,
       });
+      if (res?.needsEmailConfirmation) {
+        setAwaitingConfirmation(true);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       navigate('/dashboard');
     } catch (err) {
       setError(err.message || 'Registration failed.');
@@ -65,17 +71,26 @@ export default function Register() {
 
       <ScrollReveal direction="up" delay={50}>
         <div className="glass-panel-luxury p-8 sm:p-10 rounded-3xl border border-[#2B2B2B]/15 bg-white shadow-xl">
+          {awaitingConfirmation ? (
+            <div className="text-center py-8 space-y-3">
+              <h2 className="text-2xl font-extrabold text-[#111111] font-editorial">Check your email</h2>
+              <p className="text-xs text-[#555555] max-w-sm mx-auto leading-relaxed">
+                We sent a confirmation link to <span className="font-bold text-[#111111]">{formData.email}</span>.
+                Click it to activate your account, then sign in. If you don't see it, check your spam folder.
+              </p>
+              <Link to="/login" className="inline-block mt-2 btn-luxury px-5 py-2.5 rounded-xl text-xs font-bold">
+                Go to sign in
+              </Link>
+            </div>
+          ) : (
+          <>
           {error && (
-            <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-2">
+            <div role="alert" className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-2">
               <div className="flex items-center gap-2 font-bold text-sm">
                 <span>⚠️</span>
-                <span>{error.includes('rate limit') ? 'Supabase Email Rate Limit Exceeded' : 'Registration Alert'}</span>
+                <span>Registration Alert</span>
               </div>
-              <p className="leading-relaxed">
-                {error.includes('rate limit')
-                  ? 'Supabase limits free projects to 3 confirmation emails per hour by default. To disable this permanently: Go to Supabase Dashboard → Authentication → Providers → Email → Turn OFF "Confirm email" → Save.'
-                  : error}
-              </p>
+              <p className="leading-relaxed">{error}</p>
             </div>
           )}
 
@@ -265,6 +280,8 @@ export default function Register() {
               Sign In
             </Link>
           </div>
+          </>
+          )}
         </div>
       </ScrollReveal>
     </div>
