@@ -49,7 +49,15 @@ function EditPropertyForm({ property, onClose, onUpdated, isAdmin = false }) {
     setErrorMsg('');
 
     try {
-      const res = await updatePropertyListing(property.id, formData);
+      // Sellers can't change plan/status/verification; a rejected listing is resubmitted.
+      let payload = formData;
+      if (!isAdmin) {
+        const { plan: _plan, status: _status, verified: _verified, ...sellerFields } = formData;
+        payload = property.status === 'rejected'
+          ? { ...sellerFields, status: 'pending_review', rejection_reason: null }
+          : sellerFields;
+      }
+      const res = await updatePropertyListing(property.id, payload);
       if (res.success) {
         if (onUpdated) onUpdated();
         onClose();
@@ -332,7 +340,16 @@ function EditPropertyForm({ property, onClose, onUpdated, isAdmin = false }) {
             </div>
           </div>
 
-          {/* Admin Verification & Status Controls */}
+          {!isAdmin && property.status === 'rejected' && (
+            <div className="p-4 rounded-2xl bg-red-50 border border-red-300 text-xs text-red-800 space-y-1">
+              <p className="font-bold">This listing wasn't approved.</p>
+              {property.rejection_reason && <p>Reason: {property.rejection_reason}</p>}
+              <p>Saving your changes sends it back to the TwistMS team for review.</p>
+            </div>
+          )}
+
+          {/* Admin Verification & Status Controls (the database ignores these for sellers) */}
+          {isAdmin && (
           <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-300 space-y-3">
             <h4 className="text-xs font-mono font-bold uppercase text-amber-950 flex items-center gap-1.5">
               <span>🛡️</span> Listing Status & Verification Tier
@@ -385,6 +402,7 @@ function EditPropertyForm({ property, onClose, onUpdated, isAdmin = false }) {
               </div>
             </div>
           </div>
+          )}
 
           {/* Action buttons */}
           <div className="pt-4 flex items-center justify-end gap-3 border-t shrink-0">

@@ -6,6 +6,8 @@ import {
   verifyPropertyListing,
   deletePropertyListing,
   updateInquiryStatus,
+  rejectPropertyListing,
+  isPendingReview,
 } from '../lib/supabase';
 import ScrollReveal from '../components/common/ScrollReveal';
 import EditPropertyModal from '../components/common/EditPropertyModal';
@@ -75,7 +77,7 @@ export default function AdminDashboard() {
           ? { ...p, status: approve ? 'active' : 'pending_review', verified: Boolean(approve) }
           : p
       );
-      const pendingListings = updatedListings.filter((p) => p.status === 'pending_review' || !p.verified);
+      const pendingListings = updatedListings.filter(isPendingReview);
       const activeListings = updatedListings.filter((p) => p.status === 'active' && p.verified);
       return {
         ...prev,
@@ -102,6 +104,20 @@ export default function AdminDashboard() {
     setTimeout(() => setActionMessage(''), 6000);
   };
 
+  const handleReject = async (e, prop) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const reason = window.prompt(
+      `Why is "${prop.title}" being rejected? The seller will see this message and can fix and resubmit.`,
+      prop.rejection_reason || ''
+    );
+    if (reason === null) return; // cancelled
+    const res = await rejectPropertyListing(prop.id, reason);
+    setActionMessage(res.success ? 'Listing rejected. The seller can see your reason in their dashboard.' : res.error);
+    setActionIsError(!res.success);
+    await loadData();
+    setTimeout(() => setActionMessage(''), 6000);
+  };
+
   const handleDelete = async (e, propId, title) => {
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();
@@ -110,7 +126,7 @@ export default function AdminDashboard() {
       // Optimistic delete
       setData((prev) => {
         const remaining = prev.listings.filter((p) => String(p.id) !== String(propId));
-        const pendingListings = remaining.filter((p) => p.status === 'pending_review' || !p.verified);
+        const pendingListings = remaining.filter(isPendingReview);
         const activeListings = remaining.filter((p) => p.status === 'active' && p.verified);
         return {
           ...prev,
@@ -492,7 +508,7 @@ export default function AdminDashboard() {
                   <tbody className="divide-y divide-[#2B2B2B]/10">
                     {currentListings.map((prop) => {
                       const imageSrc = prop.image || (prop.images && prop.images[0]) || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=300&q=80';
-                      const isPending = prop.status === 'pending_review' || !prop.verified;
+                      const isPending = isPendingReview(prop);
 
                       return (
                         <tr key={prop.id} className={`hover:bg-[#F9F9F9] transition-colors ${isPending ? 'bg-amber-50/30' : ''}`}>
@@ -573,6 +589,17 @@ export default function AdminDashboard() {
                                 </span>
                                 <p className="text-[10px] text-gray-500 font-mono">{prop.views_count || 0} views</p>
                               </div>
+                            ) : prop.status === 'rejected' ? (
+                              <div className="space-y-1 max-w-[180px]">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-red-100 text-red-800 border border-red-300">
+                                  ✕ Rejected
+                                </span>
+                                {prop.rejection_reason && (
+                                  <p className="text-[10px] text-red-800 font-medium line-clamp-3" title={prop.rejection_reason}>
+                                    {prop.rejection_reason}
+                                  </p>
+                                )}
+                              </div>
                             ) : (
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-red-100 text-red-800">
                                 {prop.status}
@@ -584,15 +611,27 @@ export default function AdminDashboard() {
                           <td className="py-4 px-5 text-right">
                             <div className="flex items-center justify-end gap-1.5 flex-wrap">
                               {/* Verify & Publish Button */}
-                              {isPending ? (
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleVerify(e, prop.id, true)}
-                                  className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold shadow-sm cursor-pointer transition-colors"
-                                  title="Approve this deed and publish live to the website"
-                                >
-                                  ✓ Verify & Publish
-                                </button>
+                              {isPending || prop.status === 'rejected' ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleVerify(e, prop.id, true)}
+                                    className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold shadow-sm cursor-pointer transition-colors"
+                                    title="Approve this deed and publish live to the website"
+                                  >
+                                    ✓ Verify & Publish
+                                  </button>
+                                  {prop.status !== 'rejected' && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => handleReject(e, prop)}
+                                      className="px-2.5 py-1.5 rounded-lg border border-red-300 text-red-700 hover:bg-red-50 text-[11px] font-bold cursor-pointer"
+                                      title="Reject with a reason the seller will see"
+                                    >
+                                      ✕ Reject
+                                    </button>
+                                  )}
+                                </>
                               ) : (
                                 <button
                                   type="button"

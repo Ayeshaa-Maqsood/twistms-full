@@ -263,6 +263,8 @@ export function normalizeProperty(raw) {
     ownerPhone,
     location_url: locationUrl,
     locationUrl: locationUrl,
+    rejection_reason: raw.rejection_reason || '',
+    reviewed_at: raw.reviewed_at || null,
   };
 }
 
@@ -847,6 +849,7 @@ export async function updatePropertyListing(id, updates) {
     ...(updates.plan !== undefined && { plan: updates.plan }),
     ...(updates.status !== undefined && { status: updates.status }),
     ...(updates.verified !== undefined && { verified: Boolean(updates.verified) }),
+    ...(updates.rejection_reason !== undefined && { rejection_reason: updates.rejection_reason || null }),
     ...(updates.images !== undefined && { images: updates.images }),
     ...(updates.ownerName !== undefined && { owner_name: updates.ownerName }),
     ...(updates.ownerEmail !== undefined && { owner_email: updates.ownerEmail }),
@@ -902,7 +905,27 @@ export async function verifyPropertyListing(id, approve = true) {
   return updatePropertyListing(id, {
     status: approve ? 'active' : 'pending_review',
     verified: Boolean(approve),
+    ...(approve && { rejection_reason: null }),
   });
+}
+
+/**
+ * Reject a listing (Admin action). The reason is shown to the seller, who can
+ * edit the listing to resubmit it.
+ */
+export async function rejectPropertyListing(id, reason) {
+  const clean = String(reason || '').trim();
+  if (!clean) return { success: false, error: 'Please give a reason so the seller knows what to fix.' };
+  return updatePropertyListing(id, {
+    status: 'rejected',
+    verified: false,
+    rejection_reason: clean,
+  });
+}
+
+/** Which admin tab a listing belongs to */
+export function isPendingReview(p) {
+  return p.status === 'pending_review' || (p.status === 'active' && !p.verified);
 }
 
 /**
@@ -941,7 +964,7 @@ export async function getAdminDashboardData() {
     inquiries = loadLocalInquiries();
   }
 
-  const pendingListings = allListings.filter((p) => p.status === 'pending_review' || !p.verified);
+  const pendingListings = allListings.filter(isPendingReview);
   const activeListings = allListings.filter((p) => p.status === 'active' && p.verified);
   const rejectedListings = allListings.filter((p) => p.status === 'rejected');
   const totalViews = allListings.reduce((sum, p) => sum + (Number(p.views_count) || 0), 0);

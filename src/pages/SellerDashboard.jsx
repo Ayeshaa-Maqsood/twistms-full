@@ -419,6 +419,18 @@ export default function SellerDashboard() {
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                                     Verified Live
                                   </span>
+                                ) : prop.status === 'rejected' ? (
+                                  <div className="space-y-1 max-w-[220px]">
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-red-800 bg-red-50 px-2 py-0.5 rounded-full border border-red-300">
+                                      ✕ Not approved
+                                    </span>
+                                    {prop.rejection_reason && (
+                                      <p className="text-[10px] text-red-800 font-medium">
+                                        Reason: {prop.rejection_reason}
+                                      </p>
+                                    )}
+                                    <p className="text-[10px] text-[#555555]">Edit the listing to fix it and resubmit.</p>
+                                  </div>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-300">
                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
