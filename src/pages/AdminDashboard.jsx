@@ -11,6 +11,7 @@ import {
 } from '../lib/supabase';
 import ScrollReveal from '../components/common/ScrollReveal';
 import EditPropertyModal from '../components/common/EditPropertyModal';
+import ContactMessagesPanel from '../components/admin/ContactMessagesPanel';
 
 export default function AdminDashboard() {
   // Access is checked by <RequireAuth requireAdmin> in App.jsx and enforced by
@@ -391,9 +392,20 @@ export default function AdminDashboard() {
           >
             <span>Buyer Inquiries ({data.stats.totalInquiries})</span>
           </button>
+
+          <button
+            onClick={() => setActiveTab('messages')}
+            className={`px-4 py-2 rounded-xl font-bold transition-all cursor-pointer ${
+              activeTab === 'messages'
+                ? 'bg-[#111111] text-white shadow-sm'
+                : 'text-[#555555] hover:text-[#111111] hover:bg-gray-100'
+            }`}
+          >
+            Contact Messages
+          </button>
         </div>
 
-        {activeTab !== 'inquiries' && (
+        {activeTab !== 'inquiries' && activeTab !== 'messages' && (
           <div className="relative">
             <input
               type="text"
@@ -411,6 +423,8 @@ export default function AdminDashboard() {
         <div className="p-16 text-center text-xs text-[#888888] font-mono">
           Loading platform administration data...
         </div>
+      ) : activeTab === 'messages' ? (
+        <ContactMessagesPanel />
       ) : activeTab === 'inquiries' ? (
         /* INQUIRIES TAB */
         <div className="space-y-4">
@@ -445,9 +459,9 @@ export default function AdminDashboard() {
                     "{inq.message}"
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-gray-500 pt-1 border-t">
-                    <span>Listing: <strong className="text-black">{inq.property_title || inq.property_id}</strong></span>
+                    <span>Listing: <strong className="text-black">{inq.property_title || data.listings.find((l) => String(l.id) === String(inq.property_id))?.title || inq.property_id}</strong></span>
                     <a
-                      href={`mailto:${inq.email}?subject=Regarding Inquiry: ${inq.property_title || ''}`}
+                      href={`mailto:${inq.email}?subject=${encodeURIComponent(`Regarding Inquiry: ${inq.property_title || data.listings.find((l) => String(l.id) === String(inq.property_id))?.title || ''}`)}`}
                       className="text-black font-bold hover:underline"
                     >
                       Reply to Buyer →

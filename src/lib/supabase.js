@@ -986,3 +986,85 @@ export async function getAdminDashboardData() {
     }
   };
 }
+
+// ============================================================================
+// CONTACT PAGE MESSAGES (table: contact_messages, migration 004)
+// ============================================================================
+const LOCAL_STORAGE_CONTACT_KEY = 'twistms_contact_messages_v1';
+
+function loadLocalContactMessages() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_STORAGE_CONTACT_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+/** Anyone can send a message from the Contact page. Only admins can read them. */
+export async function submitContactMessage(form, user = null) {
+  const msg = {
+    topic: form.topic === 'escrow' ? 'escrow' : 'inquiry',
+    name: (form.name || '').trim(),
+    email: (form.email || '').trim(),
+    phone: (form.phone || '').trim() || null,
+    sender_role: ['buyer', 'seller', 'agent', 'developer'].includes(form.role) ? form.role : null,
+    message: (form.message || '').trim(),
+    status: 'new',
+    sender_id: isUuid(user?.id) ? user.id : null,
+  };
+
+  if (!msg.name || !msg.email || !msg.message) {
+    return { success: false, error: 'Please fill in your name, email and message.' };
+  }
+  if (msg.message.length > 5000) {
+    return { success: false, error: 'Your message is too long (5,000 characters max).' };
+  }
+
+  if (isSupabaseConfigured) {
+    try {
+      // No .select(): visitors aren't allowed to read messages back.
+      const { error } = await withTimeout(supabase.from('contact_messages').insert([msg]), 10000);
+      if (error) return { success: false, error: friendlyDbError(error) };
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: friendlyDbError(err) };
+    }
+  }
+
+  const list = loadLocalContactMessages();
+  list.unshift({ ...msg, id: `msg-${Date.now()}`, created_at: new Date().toISOString() });
+  try {
+    localStorage.setItem(LOCAL_STORAGE_CONTACT_KEY, JSON.stringify(list));
+  } catch { /* storage full: ignore in demo mode */ }
+  return { success: true };
+}
+
+/** Admin: all contact messages, newest first */
+export async function getContactMessages() {
+  if (isSupabaseConfigured) {
+    const { data, error } = await supabase
+      .from('contact_messages')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) return { messages: [], error: friendlyDbError(error) };
+    return { messages: data || [], error: null };
+  }
+  return { messages: loadLocalContactMessages(), error: null };
+}
+
+/** Admin: mark a contact message new / replied / closed */
+export async function updateContactMessageStatus(id, status) {
+  if (isSupabaseConfigured) {
+    const { data, error } = await supabase
+      .from('contact_messages')
+      .update({ status })
+      .eq('id', id)
+      .select('id');
+    if (error) return { success: false, error: friendlyDbError(error) };
+    if (!data || data.length === 0) return { success: false, error: "You don't have permission to update this message." };
+    return { success: true };
+  }
+  const list = loadLocalContactMessages().map((m) => (m.id === id ? { ...m, status } : m));
+  localStorage.setItem(LOCAL_STORAGE_CONTACT_KEY, JSON.stringify(list));
+  return { success: true };
+}

@@ -1,13 +1,36 @@
 import React, { useState } from 'react';
 import ScrollReveal from '../components/common/ScrollReveal';
+import { useAuth } from '../context/AuthContext';
+import { submitContactMessage } from '../lib/supabase';
+
+const EMPTY_FORM = { name: '', email: '', phone: '', role: 'buyer', message: '' };
 
 export default function Contact() {
+  const { user, profile } = useAuth();
   const [submitted, setSubmitted] = useState(false);
   const [submissionType, setSubmissionType] = useState('inquiry');
+  const [form, setForm] = useState(() => ({
+    ...EMPTY_FORM,
+    name: profile?.full_name || '',
+    email: user?.email || '',
+  }));
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleFormSubmit = (e) => {
+  const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
+
+  const handleFormSubmit = async (e) => {
     e.preventDefault();
+    setSending(true);
+    setError('');
+    const res = await submitContactMessage({ ...form, topic: submissionType }, user);
+    setSending(false);
+    if (!res.success) {
+      setError(res.error);
+      return;
+    }
     setSubmitted(true);
+    setForm((prev) => ({ ...EMPTY_FORM, name: prev.name, email: prev.email }));
   };
 
   return (
@@ -80,13 +103,21 @@ export default function Contact() {
                 </div>
               ) : (
                 <form onSubmit={handleFormSubmit} className="space-y-4">
-                  
+                  {error && (
+                    <p role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
+                      {error}
+                    </p>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-[11px] font-mono text-[#111111] uppercase mb-1.5 font-bold">Your Full Name</label>
                       <input
                         type="text"
                         required
+                        maxLength={120}
+                        value={form.name}
+                        onChange={update('name')}
                         placeholder="e.g. Rachel Adams"
                         className="w-full bg-white text-xs text-[#111111] font-medium border border-[#2B2B2B]/25 rounded-xl px-4 py-3 placeholder:text-[#6B6B6B] focus:outline-none focus:border-[#B4B4B4] shadow-sm"
                       />
@@ -96,6 +127,9 @@ export default function Contact() {
                       <input
                         type="email"
                         required
+                        maxLength={200}
+                        value={form.email}
+                        onChange={update('email')}
                         placeholder="rachel@domain.com"
                         className="w-full bg-white text-xs text-[#111111] font-medium border border-[#2B2B2B]/25 rounded-xl px-4 py-3 placeholder:text-[#6B6B6B] focus:outline-none focus:border-[#B4B4B4] shadow-sm"
                       />
@@ -107,13 +141,16 @@ export default function Contact() {
                       <label className="block text-[11px] font-mono text-[#111111] uppercase mb-1.5 font-bold">Phone / WhatsApp</label>
                       <input
                         type="tel"
+                        maxLength={40}
+                        value={form.phone}
+                        onChange={update('phone')}
                         placeholder="+1 (555) 000-0000"
                         className="w-full bg-white text-xs text-[#111111] font-medium border border-[#2B2B2B]/25 rounded-xl px-4 py-3 placeholder:text-[#6B6B6B] focus:outline-none focus:border-[#B4B4B4] shadow-sm"
                       />
                     </div>
                     <div>
                       <label className="block text-[11px] font-mono text-[#111111] uppercase mb-1.5 font-bold">Marketplace Role</label>
-                      <select className="w-full bg-white text-xs text-[#111111] font-semibold border border-[#2B2B2B]/25 rounded-xl px-3.5 py-3 focus:outline-none focus:border-[#B4B4B4] cursor-pointer shadow-sm">
+                      <select value={form.role} onChange={update('role')} className="w-full bg-white text-xs text-[#111111] font-semibold border border-[#2B2B2B]/25 rounded-xl px-3.5 py-3 focus:outline-none focus:border-[#B4B4B4] cursor-pointer shadow-sm">
                         <option value="buyer">Prospective Buyer / Investor</option>
                         <option value="seller">Property Owner / Seller</option>
                         <option value="agent">Licensed Real Estate Agent</option>
@@ -127,6 +164,9 @@ export default function Contact() {
                     <textarea
                       rows={4}
                       required
+                      maxLength={5000}
+                      value={form.message}
+                      onChange={update('message')}
                       placeholder="Outline your inquiry, parcel question, or escrow timeline..."
                       className="w-full bg-white text-xs text-[#111111] font-medium border border-[#2B2B2B]/25 rounded-xl px-4 py-3 placeholder:text-[#6B6B6B] focus:outline-none focus:border-[#B4B4B4] shadow-sm"
                     />
@@ -134,9 +174,10 @@ export default function Contact() {
 
                   <button
                     type="submit"
+                    disabled={sending}
                     className="w-full py-3.5 px-6 rounded-xl text-xs font-bold btn-luxury"
                   >
-                    Transmit to TwistMS Desk →
+                    {sending ? 'Sending...' : 'Transmit to TwistMS Desk →'}
                   </button>
                 </form>
               )}
