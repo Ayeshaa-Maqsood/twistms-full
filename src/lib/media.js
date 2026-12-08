@@ -26,14 +26,14 @@ export function validateVideos(videoItems) {
 }
 
 /** Resize + compress a photo to a JPEG Blob in the browser. */
-function compressPhoto(file) {
+function compressPhoto(file, maxDim = PHOTO_MAX_DIM) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(url);
       let { width, height } = img;
-      const scale = Math.min(1, PHOTO_MAX_DIM / Math.max(width, height));
+      const scale = Math.min(1, maxDim / Math.max(width, height));
       width = Math.round(width * scale);
       height = Math.round(height * scale);
       const canvas = document.createElement('canvas');
@@ -154,5 +154,28 @@ export async function uploadListingMedia({ photos, videos, userId, category = 'R
         ? 'Upload not allowed. Please sign in again and retry.'
         : `Upload failed: ${msg}`,
     };
+  }
+}
+
+/**
+ * Uploads one site image (agent photo, testimonial photo) for an admin.
+ * Stored under <user id>/site/<folder>/ in the listing-media bucket.
+ * Offline demo mode returns an in-browser data URL.
+ */
+export async function uploadSiteImage(file, { userId, folder = 'misc', maxDim = 800 } = {}) {
+  if (!file) return { success: false, error: 'No file selected.' };
+  if (!isSupabaseConfigured) {
+    return { success: true, url: await convertFileToWebImage(file) };
+  }
+  if (!isUuid(userId)) return { success: false, error: 'Please sign in again to upload.' };
+  try {
+    const blob = await compressPhoto(file, maxDim);
+    const path = `${userId}/site/${folder}/${newBatchId()}.jpg`;
+    const bucket = supabase.storage.from(MEDIA_BUCKET);
+    const { error } = await bucket.upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
+    if (error) throw error;
+    return { success: true, url: bucket.getPublicUrl(path).data.publicUrl };
+  } catch (err) {
+    return { success: false, error: `Upload failed: ${err?.message || err}` };
   }
 }

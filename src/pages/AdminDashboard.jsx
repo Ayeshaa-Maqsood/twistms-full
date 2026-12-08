@@ -12,6 +12,7 @@ import {
 import ScrollReveal from '../components/common/ScrollReveal';
 import EditPropertyModal from '../components/common/EditPropertyModal';
 import ContactMessagesPanel from '../components/admin/ContactMessagesPanel';
+import DirectoryManager from '../components/admin/DirectoryManager';
 
 export default function AdminDashboard() {
   // Access is checked by <RequireAuth requireAdmin> in App.jsx and enforced by
@@ -403,9 +404,20 @@ export default function AdminDashboard() {
           >
             Contact Messages
           </button>
+
+          <button
+            onClick={() => setActiveTab('directory')}
+            className={`px-4 py-2 rounded-xl font-bold transition-all cursor-pointer ${
+              activeTab === 'directory'
+                ? 'bg-[#111111] text-white shadow-sm'
+                : 'text-[#555555] hover:text-[#111111] hover:bg-gray-100'
+            }`}
+          >
+            Agents &amp; Reviews
+          </button>
         </div>
 
-        {activeTab !== 'inquiries' && activeTab !== 'messages' && (
+        {!['inquiries', 'messages', 'directory'].includes(activeTab) && (
           <div className="relative">
             <input
               type="text"
@@ -425,6 +437,8 @@ export default function AdminDashboard() {
         </div>
       ) : activeTab === 'messages' ? (
         <ContactMessagesPanel />
+      ) : activeTab === 'directory' ? (
+        <DirectoryManager />
       ) : activeTab === 'inquiries' ? (
         /* INQUIRIES TAB */
         <div className="space-y-4">
