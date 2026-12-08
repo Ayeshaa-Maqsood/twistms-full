@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { platformStats, listingPlans } from '../data/properties';
-import { getActiveProperties, INITIAL_LISTINGS } from '../lib/supabase';
+import { searchProperties, INITIAL_LISTINGS } from '../lib/supabase';
 import PropertyCard from '../components/common/PropertyCard';
 import MortgageCalculator from '../components/common/MortgageCalculator';
 import TestimonialsSection from '../components/sections/TestimonialsSection';
@@ -47,50 +47,54 @@ function SectionHeading({ eyebrow, title, sub, align = 'left', className = '' })
   );
 }
 
+// Listings shown in the home page grid (the rest are on /search)
+const HOME_GRID_SIZE = 9;
+
 export default function Home() {
   const navigate = useNavigate();
   const reduce = useReducedMotion();
   const [activeCategory, setActiveCategory] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedState, setSelectedState] = useState('');
-  const [propertiesList, setPropertiesList] = useState(INITIAL_LISTINGS);
+  // The home grid shows the top matches only; "Explore" links to the full search.
+  const [filteredProperties, setFilteredProperties] = useState(() => INITIAL_LISTINGS.slice(0, HOME_GRID_SIZE));
+  const [matchCount, setMatchCount] = useState(0);
 
   useEffect(() => {
     let mounted = true;
-    async function loadProps() {
-      const active = await getActiveProperties();
-      if (mounted && Array.isArray(active)) {
-        setPropertiesList(active);
-      }
-    }
-    loadProps();
-    return () => { mounted = false; };
-  }, []);
+    // Wait for a pause in typing before searching
+    const timer = setTimeout(async () => {
+      const res = await searchProperties({
+        q: searchTerm,
+        category: activeCategory,
+        stateCode: selectedState,
+        pageSize: HOME_GRID_SIZE,
+      });
+      if (!mounted || res.error) return;
+      setFilteredProperties(res.items);
+      setMatchCount(res.total);
+    }, searchTerm ? 300 : 0);
+    return () => {
+      mounted = false;
+      clearTimeout(timer);
+    };
+  }, [activeCategory, searchTerm, selectedState]);
 
   const categories = ['All', 'Residential', 'Land', 'Commercial', 'Rental'];
 
-  const filteredProperties = (propertiesList || []).filter((item) => {
-    if (!item) return false;
-    const matchesCategory = activeCategory === 'All' || item.category === activeCategory;
-    const q = searchTerm.toLowerCase().trim();
-    const matchesSearch = !q ||
-      (item.title || '').toLowerCase().includes(q) ||
-      (item.city || '').toLowerCase().includes(q) ||
-      (item.state || '').toLowerCase().includes(q);
-    const itemState = item.stateCode || item.state_code || '';
-    const matchesState = !selectedState || itemState === selectedState;
-    return matchesCategory && matchesSearch && matchesState;
-  });
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    // Only include filters that are actually set, e.g. /search?cat=Land&st=TX
+  // Search page URL with the filters that are set, e.g. /search?cat=Land&st=TX
+  const searchParamsString = (() => {
     const params = new URLSearchParams();
     if (searchTerm.trim()) params.set('q', searchTerm.trim());
     if (activeCategory && activeCategory !== 'All') params.set('cat', activeCategory);
     if (selectedState) params.set('st', selectedState);
-    const qs = params.toString();
-    navigate(qs ? `/search?${qs}` : '/search');
+    return params.toString();
+  })();
+  const searchLink = searchParamsString ? `/search?${searchParamsString}` : '/search';
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    navigate(searchLink);
   };
 
   const usStates = [
@@ -304,10 +308,12 @@ export default function Home() {
           <div className="mt-12 text-center">
             <MagneticButton>
               <Link
-                to="/search"
+                to={searchLink}
                 className="inline-flex items-center gap-2 px-8 py-3.5 rounded-2xl text-xs font-bold btn-luxury-outline"
               >
-                Explore Complete 500+ Property Database →
+                {matchCount > HOME_GRID_SIZE
+                  ? `See all ${matchCount} matching properties →`
+                  : 'Explore Complete 500+ Property Database →'}
               </Link>
             </MagneticButton>
           </div>

@@ -7,12 +7,11 @@ import { useFavorites } from '../context/FavoritesContext';
 import { useAuth } from '../context/AuthContext';
 import {
   getPropertyById,
-  getActiveProperties,
+  searchProperties,
   recordPropertyView,
   submitPropertyInquiry,
   verifyPropertyListing,
   SHOW_DEMO_LISTINGS,
-  INITIAL_LISTINGS,
 } from '../lib/supabase';
 import PropertyCard from '../components/common/PropertyCard';
 import ScrollReveal from '../components/common/ScrollReveal';
@@ -141,16 +140,25 @@ function ListingPage({ property }) {
 
   const pricePerAcre = property.acreage > 0 && !property.pricePeriod ? Math.round(property.price / property.acreage) : null;
   const locationLine = [property.city, info.county, `${property.stateCode} ${property.zip}`].filter(Boolean).join(', ');
-  // Closest matches first (same category or state), topped up to three listings
-  const [allActive, setAllActive] = useState(INITIAL_LISTINGS);
+  // Similar listings: same category first, then same state, topped up with any
+  // other listings, three in total. A few small queries instead of loading everything.
+  const [similarList, setSimilarList] = useState([]);
   useEffect(() => {
     let alive = true;
-    getActiveProperties().then((list) => { if (alive && Array.isArray(list)) setAllActive(list); });
+    async function loadSimilar() {
+      const base = { excludeId: property.id, pageSize: 3 };
+      const picks = [];
+      const add = (items) => items.forEach((p) => {
+        if (picks.length < 3 && !picks.some((x) => String(x.id) === String(p.id))) picks.push(p);
+      });
+      add((await searchProperties({ ...base, category: property.category })).items);
+      if (picks.length < 3 && property.stateCode) add((await searchProperties({ ...base, stateCode: property.stateCode })).items);
+      if (picks.length < 3) add((await searchProperties(base)).items);
+      if (alive) setSimilarList(picks);
+    }
+    loadSimilar();
     return () => { alive = false; };
-  }, []);
-  const others = allActive.filter((p) => String(p.id) !== String(property.id));
-  const isClose = (p) => p.category === property.category || p.stateCode === property.stateCode;
-  const similarList = [...others.filter(isClose), ...others.filter((p) => !isClose(p))].slice(0, 3);
+  }, [property.id, property.category, property.stateCode]);
 
   // Record view on visit
   useEffect(() => {

@@ -1072,3 +1072,124 @@ export async function updateContactMessageStatus(id, status) {
   localStorage.setItem(LOCAL_STORAGE_CONTACT_KEY, JSON.stringify(list));
   return { success: true };
 }
+
+// ============================================================================
+// SEARCH (server-side filtering, sorting and paging; migration 006 adds indexes)
+// ============================================================================
+export const SEARCH_PAGE_SIZE = 12;
+export const SEARCH_SORTS = ['featured', 'newest', 'price_low', 'price_high'];
+
+// Columns a keyword can match. Each word must match at least one of them,
+// so "austin tx" finds listings in Austin, Texas.
+const SEARCH_FIELDS = ['title', 'address', 'city', 'state', 'state_code', 'zip', 'description'];
+const PLAN_PRIORITY = { Premium: 3, Paid: 2, Free: 1 };
+
+/** Splits a search box value into safe words for a PostgREST filter. */
+export function searchWords(q) {
+  return String(q || '')
+    // characters with special meaning in PostgREST filters / LIKE patterns
+    .replace(/[%_,()*\\:"'.]/g, ' ')
+    .toLowerCase()
+    .split(/\s+/)
+    // Single letters (e.g. the "s" left from "John's") match almost everything
+    .filter((w) => w.length > 1)
+    .slice(0, 6)
+    .map((w) => w.slice(0, 40));
+}
+
+function matchesFilters(p, { words, category, type, stateCode }) {
+  if (category && category !== 'All' && p.category !== category) return false;
+  if (type && type !== 'All' && p.type !== type) return false;
+  if (stateCode && (p.stateCode || p.state_code) !== stateCode) return false;
+  if (words.length === 0) return true;
+  const haystack = [p.title, p.address, p.city, p.state, p.stateCode || p.state_code, p.zip, p.description]
+    .map((v) => String(v || '').toLowerCase());
+  return words.every((w) => haystack.some((field) => field.includes(w)));
+}
+
+function compareListings(sort) {
+  const byNewest = (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0);
+  if (sort === 'price_low') return (a, b) => a.price - b.price;
+  if (sort === 'price_high') return (a, b) => b.price - a.price;
+  if (sort === 'newest') return byNewest;
+  return (a, b) =>
+    Number(b.featured) - Number(a.featured) ||
+    (PLAN_PRIORITY[b.plan] || 1) - (PLAN_PRIORITY[a.plan] || 1) ||
+    byNewest(a, b);
+}
+
+/**
+ * Search live listings.
+ * @param {{q?: string, category?: string, type?: string, stateCode?: string,
+ *          sort?: 'featured'|'newest'|'price_low'|'price_high',
+ *          page?: number, pageSize?: number, excludeId?: string}} params
+ * @returns {Promise<{items: object[], total: number, hasMore: boolean, error: string|null}>}
+ */
+export async function searchProperties(params = {}) {
+  const {
+    q = '',
+    category = 'All',
+    type = 'All',
+    stateCode = '',
+    sort = 'featured',
+    page = 0,
+    pageSize = SEARCH_PAGE_SIZE,
+    excludeId = null,
+  } = params;
+  const words = searchWords(q);
+  const from = page * pageSize;
+
+  // Offline demo mode, or sample listings switched on: the list is small and
+  // partly not in the database, so filter it in the browser.
+  if (!isSupabaseConfigured || SHOW_DEMO_LISTINGS) {
+    const all = await getActiveProperties();
+    const matched = all
+      .filter((p) => !excludeId || String(p.id) !== String(excludeId))
+      .filter((p) => matchesFilters(p, { words, category, type, stateCode }))
+      .sort(compareListings(sort));
+    const items = matched.slice(from, from + pageSize);
+    return { items, total: matched.length, hasMore: from + items.length < matched.length, error: null };
+  }
+
+  const buildQuery = (withPlanPriority) => {
+    let query = supabase
+      .from('properties')
+      .select('*', { count: 'exact' })
+      .eq('status', 'active')
+      .gt('expires_at', new Date().toISOString());
+
+    if (category && category !== 'All') query = query.eq('category', category);
+    if (type && type !== 'All') query = query.eq('type', type);
+    if (stateCode) query = query.eq('state_code', stateCode);
+    if (excludeId && isUuid(String(excludeId))) query = query.neq('id', excludeId);
+    // Each .or() is ANDed with the others: every word must match some field
+    for (const w of words) {
+      query = query.or(SEARCH_FIELDS.map((f) => `${f}.ilike.%${w}%`).join(','));
+    }
+
+    if (sort === 'price_low') query = query.order('price', { ascending: true });
+    else if (sort === 'price_high') query = query.order('price', { ascending: false });
+    else if (sort === 'newest') query = query.order('created_at', { ascending: false });
+    else {
+      query = query.order('featured', { ascending: false });
+      if (withPlanPriority) query = query.order('plan_priority', { ascending: false });
+      query = query.order('created_at', { ascending: false });
+    }
+    // Stable order across pages
+    return query.order('id', { ascending: true }).range(from, from + pageSize - 1);
+  };
+
+  try {
+    let { data, error, count } = await withTimeout(buildQuery(true), 10000);
+    // plan_priority comes from migration 006; still work if it hasn't been run
+    if (error && /plan_priority/i.test(error.message || '')) {
+      ({ data, error, count } = await withTimeout(buildQuery(false), 10000));
+    }
+    if (error) return { items: [], total: 0, hasMore: false, error: friendlyDbError(error) };
+    const items = (data || []).map(normalizeProperty);
+    const total = count ?? items.length;
+    return { items, total, hasMore: from + items.length < total, error: null };
+  } catch (err) {
+    return { items: [], total: 0, hasMore: false, error: friendlyDbError(err) };
+  }
+}

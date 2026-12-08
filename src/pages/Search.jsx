@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { getActiveProperties, INITIAL_LISTINGS } from '../lib/supabase';
+import { searchProperties, SEARCH_PAGE_SIZE, SEARCH_SORTS } from '../lib/supabase';
 import PropertyCard from '../components/common/PropertyCard';
 import InteractiveMapView from '../components/common/InteractiveMapView';
 import ScrollReveal from '../components/common/ScrollReveal';
@@ -11,82 +11,109 @@ import { EASE, SPRING_SOFT } from '../lib/motion';
 const fieldClass =
   'input-luxury w-full bg-white text-xs text-[#111111] font-semibold border border-[#2B2B2B]/20 rounded-xl px-3 py-2.5 focus:outline-none shadow-sm';
 
+const SEARCH_DEBOUNCE_MS = 300;
+
 export default function Search() {
-  const [searchParams] = useSearchParams();
-  const initialQuery = searchParams.get('q') || '';
-  const initialCategory = searchParams.get('cat') || 'All';
-  const initialState = searchParams.get('st') || '';
+  const [searchParams, setSearchParams] = useSearchParams();
   const reduce = useReducedMotion();
 
-  const [query, setQuery] = useState(initialQuery);
-  const [category, setCategory] = useState(initialCategory);
-  const [stateCode, setStateCode] = useState(initialState);
-  const [typeFilter, setTypeFilter] = useState('All');
-  const [priceSort, setPriceSort] = useState('default');
+  // Filters live in the URL (shareable / bookmarkable): ?q=&cat=&st=&type=&sort=
+  const urlQuery = searchParams.get('q') || '';
+  const category = searchParams.get('cat') || 'All';
+  const stateCode = searchParams.get('st') || '';
+  const typeFilter = searchParams.get('type') || 'All';
+  const sortParam = searchParams.get('sort');
+  const sort = SEARCH_SORTS.includes(sortParam) ? sortParam : 'featured';
+
+  const [query, setQuery] = useState(urlQuery); // what's typed in the box
+  const lastWrittenQuery = useRef(urlQuery);
   const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'map'
-  const [allProperties, setAllProperties] = useState(INITIAL_LISTINGS);
-  const [syncingLive, setSyncingLive] = useState(true);
 
-  useEffect(() => {
-    setQuery(searchParams.get('q') || '');
-    setCategory(searchParams.get('cat') || 'All');
-    setStateCode(searchParams.get('st') || '');
-  }, [searchParams]);
+  const [results, setResults] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState('');
+  const [retryKey, setRetryKey] = useState(0);
+  const requestId = useRef(0);
 
+  const updateParams = (changes) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      Object.entries(changes).forEach(([key, value]) => {
+        const isDefault = !value || value === 'All' || (key === 'sort' && value === 'featured');
+        if (isDefault) next.delete(key);
+        else next.set(key, value);
+      });
+      return next;
+    }, { replace: true });
+  };
+
+  // Typing: update the URL (and so the search) after a short pause
   useEffect(() => {
-    let activeFlag = true;
-    async function loadProps() {
-      setSyncingLive(true);
-      try {
-        const active = await getActiveProperties();
-        if (activeFlag && Array.isArray(active)) {
-          setAllProperties(active);
-        }
-      } finally {
-        if (activeFlag) setSyncingLive(false);
-      }
+    const trimmed = query.trim();
+    if (trimmed === urlQuery) return undefined;
+    const timer = setTimeout(() => {
+      lastWrittenQuery.current = trimmed;
+      updateParams({ q: trimmed });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // URL changed from outside (e.g. home page search, back button): show it in the box
+  useEffect(() => {
+    if (urlQuery !== lastWrittenQuery.current) {
+      lastWrittenQuery.current = urlQuery;
+      setQuery(urlQuery);
     }
-    loadProps();
-    return () => { activeFlag = false; };
-  }, []);
+  }, [urlQuery]);
+
+  // Run the search whenever the filters in the URL change
+  useEffect(() => {
+    const id = ++requestId.current;
+    setLoading(true);
+    setError('');
+    searchProperties({ q: urlQuery, category, type: typeFilter, stateCode, sort, page: 0 }).then((res) => {
+      if (id !== requestId.current) return; // a newer search started
+      setResults(res.items);
+      setTotal(res.total);
+      setHasMore(res.hasMore);
+      setPage(0);
+      setError(res.error || '');
+      setLoading(false);
+    });
+  }, [urlQuery, category, typeFilter, stateCode, sort, retryKey]);
+
+  const loadMore = async () => {
+    const id = requestId.current;
+    setLoadingMore(true);
+    const next = page + 1;
+    const res = await searchProperties({ q: urlQuery, category, type: typeFilter, stateCode, sort, page: next });
+    if (id !== requestId.current) return; // filters changed meanwhile
+    setLoadingMore(false);
+    if (res.error) {
+      setError(res.error);
+      return;
+    }
+    setResults((prev) => {
+      const seen = new Set(prev.map((p) => String(p.id)));
+      return [...prev, ...res.items.filter((p) => !seen.has(String(p.id)))];
+    });
+    setTotal(res.total);
+    setHasMore(res.hasMore);
+    setPage(next);
+  };
+
+  const clearFilters = () => {
+    lastWrittenQuery.current = '';
+    setQuery('');
+    setSearchParams({}, { replace: true });
+  };
 
   const categories = ['All', 'Residential', 'Land', 'Commercial', 'Rental'];
-
-  const filteredProperties = (allProperties || [])
-    .filter((item) => {
-      if (!item) return false;
-      const matchCat = category === 'All' || item.category === category;
-      const matchType = typeFilter === 'All' || item.type === typeFilter;
-      const itemStateCode = item.stateCode || item.state_code || '';
-      const matchState = !stateCode || itemStateCode === stateCode;
-      
-      const q = (query || '').toLowerCase().trim();
-      if (!q) return matchCat && matchType && matchState;
-
-      const title = (item.title || '').toLowerCase();
-      const address = (item.address || '').toLowerCase();
-      const city = (item.city || '').toLowerCase();
-      const stateName = (item.state || '').toLowerCase();
-      const itemState = (item.stateCode || item.state_code || '').toLowerCase();
-      const zip = String(item.zip || '');
-      const desc = (item.description || '').toLowerCase();
-
-      const matchQuery =
-        title.includes(q) ||
-        address.includes(q) ||
-        city.includes(q) ||
-        stateName.includes(q) ||
-        itemState.includes(q) ||
-        zip.includes(q) ||
-        desc.includes(q);
-
-      return matchCat && matchType && matchState && matchQuery;
-    })
-    .sort((a, b) => {
-      if (priceSort === 'low') return a.price - b.price;
-      if (priceSort === 'high') return b.price - a.price;
-      return 0;
-    });
+  const filteredProperties = results;
 
   const viewModes = [
     { id: 'grid', label: '⊞ Grid View' },
@@ -133,7 +160,7 @@ export default function Search() {
             {/* Category */}
             <div>
               <label className="block text-[11px] font-mono text-[#111111] uppercase tracking-wider mb-1.5 font-bold" htmlFor="search-cat">Category</label>
-              <select id="search-cat" value={category} onChange={(e) => setCategory(e.target.value)} className={`${fieldClass} cursor-pointer`}>
+              <select id="search-cat" value={category} onChange={(e) => updateParams({ cat: e.target.value })} className={`${fieldClass} cursor-pointer`}>
                 {categories.map((c) => (
                   <option key={c} value={c} className="bg-white text-[#111111]">{c}</option>
                 ))}
@@ -143,7 +170,7 @@ export default function Search() {
             {/* Type Filter */}
             <div>
               <label className="block text-[11px] font-mono text-[#111111] uppercase tracking-wider mb-1.5 font-bold" htmlFor="search-type">Listing Type</label>
-              <select id="search-type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className={`${fieldClass} cursor-pointer`}>
+              <select id="search-type" value={typeFilter} onChange={(e) => updateParams({ type: e.target.value })} className={`${fieldClass} cursor-pointer`}>
                 <option value="All" className="bg-white text-[#111111]">All (Sale & Rent)</option>
                 <option value="Sale" className="bg-white text-[#111111]">For Sale Only</option>
                 <option value="Rent" className="bg-white text-[#111111]">For Rent Only</option>
@@ -153,7 +180,7 @@ export default function Search() {
             {/* State */}
             <div>
               <label className="block text-[11px] font-mono text-[#111111] uppercase tracking-wider mb-1.5 font-bold" htmlFor="search-state">State</label>
-              <select id="search-state" value={stateCode} onChange={(e) => setStateCode(e.target.value)} className={`${fieldClass} cursor-pointer`}>
+              <select id="search-state" value={stateCode} onChange={(e) => updateParams({ st: e.target.value })} className={`${fieldClass} cursor-pointer`}>
                 <option value="" className="bg-white text-[#111111]">All 50 US States</option>
                 <option value="TX" className="bg-white text-[#111111]">Texas (TX)</option>
                 <option value="CO" className="bg-white text-[#111111]">Colorado (CO)</option>
@@ -173,22 +200,22 @@ export default function Search() {
               <span className="relative inline-flex min-w-[1.2rem] justify-center">
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.span
-                    key={filteredProperties.length}
+                    key={total}
                     initial={reduce ? false : { y: 8, opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
                     exit={{ y: -8, opacity: 0 }}
                     transition={{ duration: 0.22, ease: EASE }}
                     className="text-[#111111] font-extrabold tabular-nums"
                   >
-                    {filteredProperties.length}
+                    {total}
                   </motion.span>
                 </AnimatePresence>
               </span>
-              curated properties
-              {syncingLive && (
+              curated {total === 1 ? 'property' : 'properties'}
+              {loading && (
                 <span className="ml-2 inline-flex items-center gap-1.5 text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Syncing live...
+                  Searching...
                 </span>
               )}
             </div>
@@ -225,14 +252,15 @@ export default function Search() {
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-mono font-bold text-[#111111]">Sort:</span>
                 <select
-                  value={priceSort}
-                  onChange={(e) => setPriceSort(e.target.value)}
+                  value={sort}
+                  onChange={(e) => updateParams({ sort: e.target.value })}
                   aria-label="Sort properties"
                   className="input-luxury bg-white text-[#111111] font-semibold border border-[#2B2B2B]/20 rounded-lg px-2.5 py-1 text-xs focus:outline-none shadow-sm"
                 >
-                  <option value="default">Featured</option>
-                  <option value="low">Price: Low to High</option>
-                  <option value="high">Price: High to Low</option>
+                  <option value="featured">Featured</option>
+                  <option value="newest">Newest</option>
+                  <option value="price_low">Price: Low to High</option>
+                  <option value="price_high">Price: High to Low</option>
                 </select>
               </div>
             </div>
@@ -256,7 +284,20 @@ export default function Search() {
             key="grid"
             className="relative grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
           >
-            {filteredProperties.length > 0 ? (
+            {error ? (
+              <div role="alert" className="col-span-full py-16 text-center rounded-3xl border border-red-200 bg-red-50">
+                <p className="text-red-800 text-sm font-semibold">Couldn't load properties. {error}</p>
+                <button
+                  type="button"
+                  onClick={() => setRetryKey((k) => k + 1)}
+                  className="mt-4 px-5 py-2.5 rounded-xl text-xs font-bold btn-luxury"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : loading && filteredProperties.length === 0 ? (
+              <div className="col-span-full py-20 text-center text-xs font-mono text-[#666666]">Searching properties...</div>
+            ) : filteredProperties.length > 0 ? (
               filteredProperties.map((prop, idx) => (
                 <ScrollReveal
                   key={prop.id}
@@ -272,7 +313,7 @@ export default function Search() {
               <div className="col-span-full py-20 text-center glass-panel-luxury rounded-3xl border border-[#2B2B2B]/15 bg-white">
                 <p className="text-[#555555] text-sm font-semibold">No properties match your exact filters.</p>
                 <button
-                  onClick={() => { setQuery(''); setCategory('All'); setStateCode(''); setTypeFilter('All'); }}
+                  onClick={clearFilters}
                   className="mt-4 px-5 py-2.5 rounded-xl text-xs font-bold btn-luxury"
                 >
                   Clear Filter Query
@@ -282,6 +323,22 @@ export default function Search() {
           </div>
         )}
       </AnimatePresence>
+
+      {/* Paging: results load SEARCH_PAGE_SIZE at a time */}
+      {!error && hasMore && (
+        <div className="text-center">
+          <button
+            type="button"
+            onClick={loadMore}
+            disabled={loadingMore}
+            className="px-6 py-3 rounded-xl text-xs font-bold btn-luxury-outline cursor-pointer"
+          >
+            {loadingMore
+              ? 'Loading...'
+              : `Load ${Math.min(SEARCH_PAGE_SIZE, total - filteredProperties.length)} more of ${total - filteredProperties.length} remaining`}
+          </button>
+        </div>
+      )}
 
     </div>
   );
