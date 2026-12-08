@@ -348,7 +348,7 @@ function EditPropertyForm({ property, onClose, onUpdated, isAdmin = false }) {
                   onChange={handleChange}
                   className="w-full bg-white text-xs border border-amber-300 rounded-xl px-3 py-2 font-bold"
                 >
-                  <option value="Free">Free (90-Day)</option>
+                  <option value="Free">Free (45-Day)</option>
                   <option value="Paid">Paid Verified (180-Day)</option>
                   <option value="Premium">Premium Elite (365-Day)</option>
                 </select>

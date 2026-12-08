@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { propertiesData } from '../data/properties';
+import { LISTING_RULES } from '../config/listingRules';
 
 // Read Supabase credentials from environment (supports both Vite and Next prefixes)
 const supabaseUrl =
@@ -216,7 +217,7 @@ export function normalizeProperty(raw) {
   
   let expiresAt = raw.expires_at || raw.expiresAt;
   if (!expiresAt) {
-    const days = plan === 'Free' ? 90 : plan === 'Paid' ? 180 : 365;
+    const days = plan === 'Free' ? LISTING_RULES.freeListingDays : plan === 'Paid' ? 180 : 365;
     expiresAt = new Date(new Date(createdAt).getTime() + days * 86400000).toISOString();
   }
 
@@ -265,12 +266,12 @@ export function normalizeProperty(raw) {
   };
 }
 
-// Initial mock properties with realistic 90-day expiry dates
+// Initial mock properties with realistic 45-day expiry dates
 function getInitialMockProperties() {
   const now = new Date();
   return propertiesData.map((prop, idx) => {
     const planName = prop.plan || (idx === 0 ? 'Premium' : idx === 1 ? 'Paid' : 'Free');
-    const daysDuration = planName === 'Free' ? 90 : planName === 'Paid' ? 180 : 365;
+    const daysDuration = planName === 'Free' ? LISTING_RULES.freeListingDays : planName === 'Paid' ? 180 : 365;
     const createdAt = new Date(now.getTime() - (idx + 1) * 4 * 86400000);
     const expiresAt = new Date(createdAt.getTime() + daysDuration * 86400000);
 
@@ -292,12 +293,12 @@ function loadLocalProperties() {
     if (raw) {
       const parsed = JSON.parse(raw);
       const now = new Date();
-      // Auto-erase Free plan posts older than 90 days in local store
+      // Auto-erase Free plan posts older than 45 days in local store
       const activeOnly = parsed
         .map(normalizeProperty)
         .filter((item) => {
           if (item.plan === 'Free' && new Date(item.expires_at) < now) {
-            return false; // Erased after 90 days!
+            return false; // Erased after 45 days!
           }
           return true;
         });
@@ -506,15 +507,15 @@ export async function recordPropertyView(propertyId, viewerId = null) {
 }
 
 /**
- * Create a new property listing with calculated 90-day expiry for Free plan.
+ * Create a new property listing with calculated 45-day expiry for Free plan.
  * Validates payload so it NEVER fails on unknown database columns.
  */
 export async function createPropertyListing(propertyData, user) {
   const plan = propertyData.plan || 'Free';
   const now = new Date();
   
-  // Calculate expiry days: Free = 90 days, Paid = 180 days, Premium = 365 days
-  let durationDays = 90;
+  // Calculate expiry days: Free = 45 days, Paid = 180 days, Premium = 365 days
+  let durationDays = LISTING_RULES.freeListingDays;
   if (plan === 'Paid') durationDays = 180;
   if (plan === 'Premium') durationDays = 365;
 
@@ -706,7 +707,7 @@ function buildSellerStats(finalListingList, inquiries) {
 
 /**
  * Seed a quick sample listing for the currently logged-in seller so they
- * can test their dashboard analytics and 90-day countdown with 1 click!
+ * can test their dashboard analytics and 45-day countdown with 1 click!
  */
 export async function seedSampleListingForSeller(user) {
   const sample = {

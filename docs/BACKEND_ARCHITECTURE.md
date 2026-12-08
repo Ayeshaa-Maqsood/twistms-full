@@ -18,18 +18,18 @@ This document outlines the complete backend architecture, database schema, authe
 ### 1.2 Zero-Barrier Plan Selection (No Payment Gateway)
 - As requested, **no payment gateway or checkout wall is enforced**. Users directly select their desired plan during account creation, listing creation, or anytime inside the Seller Dashboard.
 - Plans activate instantaneously:
-  - **Free Plan ($0)**: Designed for individual homeowners. **Posts automatically expire and are erased after 90 days**.
+  - **Free Plan ($0)**: Designed for individual homeowners. **Posts automatically expire and are erased after 45 days**.
   - **Paid Verified ($49)**: Verified Deed badge, 180-day duration, prioritized search ranking.
   - **Premium Elite ($129)**: Full-year 365-day nationwide syndication and top homepage spotlight.
 
-### 1.3 Automatic 90-Day Post Expiration & Erasure Engine
+### 1.3 Automatic 45-Day Post Expiration & Erasure Engine
 - **Trigger-Level Calculation**:
   When a property is created with `plan = 'Free'`, a PostgreSQL trigger automatically sets:
   ```sql
-  expires_at := NOW() + INTERVAL '90 days';
+  expires_at := NOW() + INTERVAL '45 days';
   ```
 - **Automated Scheduled Cleanup (`pg_cron`)**:
-  A PostgreSQL function `erase_expired_free_listings()` runs nightly to permanently erase Free plan posts older than 90 days:
+  A PostgreSQL function `erase_expired_free_listings()` runs nightly to permanently erase Free plan posts older than 45 days:
   ```sql
   DELETE FROM public.properties
   WHERE plan = 'Free' AND expires_at < NOW();
@@ -46,7 +46,7 @@ This document outlines the complete backend architecture, database schema, authe
   - Total views across all seller listings
   - Average views per post
   - Active listings vs expired listings
-  - Individual post performance with 90-day countdown progress bars
+  - Individual post performance with 45-day countdown progress bars
   - Direct buyer inquiry messages and lead status
 
 ### 1.5 Buyer-to-Seller Lead Inquiries
@@ -97,7 +97,7 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-anon-key-here
 
 > The old `fix_permissions.sql` has been removed: it opened every table to anyone, including logged-out visitors. If it was ever run on a database, running the migrations above replaces its rules.
 
-### Step 4: Enable Automated 90-Day Purge Cron
+### Step 4: Enable Automated 45-Day Purge Cron
 1. In the Supabase SQL Editor, run `supabase/cron_setup.sql`.
 2. This activates `pg_cron` to execute `erase_expired_free_listings()` daily at 00:00 UTC.
 

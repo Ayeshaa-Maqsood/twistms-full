@@ -175,10 +175,10 @@ export const listingPlans = [
   {
     name: "Free Listing",
     price: "$0",
-    period: "for 90 days",
-    description: "Ideal for individual owners. Automatically erased after 90 days.",
+    period: "for 45 days",
+    description: "Ideal for individual owners. Automatically erased after 45 days.",
     features: [
-      "90-Day Listing Duration (Auto-erased after 90 days)",
+      "45-Day Listing Duration (Auto-erased after 45 days)",
       "Seller Dashboard & Live Views Tracker",
       "5 to 100 HD Photos",
       "1 to 5 HD Videos",

@@ -9,6 +9,7 @@ import {
 } from '../lib/supabase';
 import ScrollReveal from '../components/common/ScrollReveal';
 import EditPropertyModal from '../components/common/EditPropertyModal';
+import { LISTING_RULES } from '../config/listingRules';
 
 export default function SellerDashboard() {
   const { user, profile, currentPlan, selectPlan, signOut } = useAuth();
@@ -162,14 +163,14 @@ export default function SellerDashboard() {
         </div>
       )}
 
-      {/* Free Plan 90-Day Policy Alert */}
+      {/* Free Plan 45-Day Policy Alert */}
       {currentPlan === 'Free' && (
         <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3 text-amber-950">
             <span className="text-xl">⏳</span>
             <div>
               <span className="font-bold">Free Plan Active: </span>
-              <span>All posts on the Free Plan remain syndicated for exactly 90 days and are then automatically erased. Upgrade anytime with 1 click.</span>
+              <span>All posts on the Free Plan remain syndicated for exactly 45 days and are then automatically erased. Upgrade anytime with 1 click.</span>
             </div>
           </div>
           <button
@@ -247,7 +248,7 @@ export default function SellerDashboard() {
             </span>
           </div>
           <p className="text-[11px] text-[#777777] mt-1">
-            {currentPlan === 'Free' ? '90-Day auto-erase rule' : currentPlan === 'Paid' ? '180-Day duration' : '365-Day nationwide coverage'}
+            {currentPlan === 'Free' ? '45-Day auto-erase rule' : currentPlan === 'Paid' ? '180-Day duration' : '365-Day nationwide coverage'}
           </p>
         </div>
       </div>
@@ -295,7 +296,7 @@ export default function SellerDashboard() {
                 Your Real Estate Listings & Traffic
               </h2>
               <p className="text-xs text-[#666666]">
-                Track how many people viewed each post and monitor 90-day expiration countdowns.
+                Track how many people viewed each post and monitor 45-day expiration countdowns.
               </p>
             </div>
 
@@ -327,7 +328,7 @@ export default function SellerDashboard() {
               </p>
               <div className="flex justify-center gap-3">
                 <Link to="/submit" className="btn-luxury px-6 py-3 rounded-xl text-xs font-bold inline-block">
-                  Create Property Post (Free 90-Day Entry)
+                  Create Property Post (Free 45-Day Entry)
                 </Link>
                 <button
                   onClick={handleCreateSampleListing}
@@ -348,7 +349,7 @@ export default function SellerDashboard() {
                       <th className="py-4 px-4 font-bold">Price</th>
                       <th className="py-4 px-4 font-bold">Views Count</th>
                       <th className="py-4 px-4 font-bold">Plan & Duration</th>
-                      <th className="py-4 px-4 font-bold">90-Day Expiry Countdown</th>
+                      <th className="py-4 px-4 font-bold">Expiry Countdown</th>
                       <th className="py-4 px-6 font-bold text-right">Actions</th>
                     </tr>
                   </thead>
@@ -357,7 +358,7 @@ export default function SellerDashboard() {
                       const daysLeft = calculateDaysRemaining(prop.expires_at);
                       const isExpired = daysLeft <= 0;
                       const imageSrc = prop.image || (prop.images && prop.images[0]) || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=300&q=80';
-                      const maxDays = prop.plan === 'Free' ? 90 : prop.plan === 'Paid' ? 180 : 365;
+                      const maxDays = prop.plan === 'Free' ? LISTING_RULES.freeListingDays : prop.plan === 'Paid' ? 180 : 365;
 
                       return (
                         <tr key={prop.id} className="hover:bg-[#F9F9F9] transition-colors">
@@ -620,7 +621,7 @@ export default function SellerDashboard() {
 
                 <div className="mt-6 space-y-2.5 text-xs text-[#222222]">
                   <p className="font-bold text-amber-700 flex items-center gap-1.5">
-                    <span>⏳</span> Erased / Expired after 90 days
+                    <span>⏳</span> Erased / Expired after 45 days
                   </p>
                   <p>✓ 5–100 Photos support</p>
                   <p>✓ Seller analytics & real-time views</p>

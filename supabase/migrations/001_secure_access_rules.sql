@@ -56,7 +56,7 @@ AS $$
 $$;
 
 -- Listing lifetime per plan, in days. Single source of truth for the database.
--- NOTE: client has not yet confirmed 90/180/365 vs 45/150 - change here only.
+-- NOTE: superseded by 002_free_listing_45_days.sql (Free = 45 days).
 CREATE OR REPLACE FUNCTION public.plan_duration_days(p_plan TEXT)
 RETURNS INTEGER
 LANGUAGE sql

@@ -96,7 +96,7 @@ export default function Pricing() {
               <tbody className="divide-y divide-[#2B2B2B]/15 font-sans">
                 <tr>
                   <td className="py-3.5 px-4 font-bold text-[#111111]">Listing Duration</td>
-                  <td className="py-3.5 px-4 text-amber-800 font-bold">90 Days (Auto-Erased)</td>
+                  <td className="py-3.5 px-4 text-amber-800 font-bold">45 Days (Auto-Erased)</td>
                   <td className="py-3.5 px-4 text-[#6E6E6E] font-bold">180 Days (6 Months)</td>
                   <td className="py-3.5 px-4 text-[#111111] font-extrabold">365 Days (1 Year)</td>
                 </tr>

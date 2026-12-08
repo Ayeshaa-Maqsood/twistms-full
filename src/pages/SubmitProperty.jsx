@@ -54,7 +54,7 @@ export default function SubmitProperty() {
     acreage: '',
     description: '',
     locationUrl: '', // Google Maps link / pin
-    plan: 'Free', // Default to Free (90-day expiry rule)
+    plan: 'Free', // Default to Free (45-day expiry rule)
     ownerName: '',
     ownerEmail: '',
     ownerPhone: '',
@@ -165,7 +165,7 @@ export default function SubmitProperty() {
             Submit Property & Choose Plan
           </h1>
           <p className="text-sm text-[#2B2B2B] max-w-xl mx-auto font-medium leading-relaxed">
-            All listings enter public syndication. Choose Free Plan for 90-day syndication, or pick Paid/Premium with zero checkout barrier.
+            All listings enter public syndication. Choose Free Plan for 45-day syndication, or pick Paid/Premium with zero checkout barrier.
           </p>
         </div>
       </ScrollReveal>
@@ -206,10 +206,10 @@ export default function SubmitProperty() {
               {formData.plan === 'Free' ? (
                 <div className="max-w-md mx-auto p-4 rounded-2xl bg-amber-50 border border-amber-200 text-left text-xs text-amber-900 space-y-1">
                   <p className="font-bold flex items-center gap-1.5">
-                    <span>⏳</span> 90-Day Free Plan Duration Notice
+                    <span>⏳</span> 45-Day Free Plan Duration Notice
                   </p>
                   <p>
-                    This listing is scheduled to remain active for 90 days. It will automatically be erased and archived after 90 days unless upgraded.
+                    This listing is scheduled to remain active for 45 days. It will automatically be erased and archived after 45 days unless upgraded.
                   </p>
                 </div>
               ) : (
@@ -531,7 +531,7 @@ export default function SubmitProperty() {
                       
                       <div className="mt-3 pt-3 border-t border-[#2B2B2B]/10 space-y-1 text-[11px]">
                         <p className="text-amber-700 font-bold flex items-center gap-1">
-                          <span>⏳</span> Erased after 90 days
+                          <span>⏳</span> Erased after 45 days
                         </p>
                         <p className="text-[#555555]">Standard public syndication</p>
                         <p className="text-[#555555]">Seller views tracking included</p>

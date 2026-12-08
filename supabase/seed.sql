@@ -30,7 +30,7 @@ BEGIN
     )
     ON CONFLICT (id) DO NOTHING;
 
-    -- Property 1: Free Plan (Created today, expires in 90 days)
+    -- Property 1: Free Plan (Created today, expires in 45 days)
     INSERT INTO public.properties (
         id, user_id, title, category, type, price, address, city, state, state_code, zip,
         bedrooms, bathrooms, sqft, acreage, description, plan, status, expires_at, views_count,
@@ -52,7 +52,7 @@ BEGIN
         'Architectural masterpiece featuring panoramic floor-to-ceiling glass walls, solar-assisted energy grid, smart home automation, and private equine facilities.',
         'Free',
         'active',
-        NOW() + INTERVAL '90 days',
+        NOW() + INTERVAL '45 days',
         342,
         ARRAY['https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80']
     )

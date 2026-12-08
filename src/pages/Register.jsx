@@ -58,7 +58,7 @@ export default function Register() {
             Create Seller Account & Choose Plan
           </h1>
           <p className="text-xs text-[#555555] max-w-xl mx-auto">
-            Choose your syndication plan with zero payment barrier. Free plan listings automatically expire after 90 days.
+            Choose your syndication plan with zero payment barrier. Free plan listings automatically expire after 45 days.
           </p>
         </div>
       </ScrollReveal>
@@ -178,7 +178,7 @@ export default function Register() {
                   <div className="mt-3 pt-3 border-t border-[#2B2B2B]/10 space-y-1.5 text-[11px]">
                     <p className="text-amber-700 font-bold flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
-                      Erased / Expired after 90 days
+                      Erased / Expired after 45 days
                     </p>
                     <p className="text-[#444444]">✓ Full Seller Analytics & Views</p>
                     <p className="text-[#444444]">✓ Buyer Lead Inbox</p>

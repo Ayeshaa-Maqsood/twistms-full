@@ -3,7 +3,7 @@
 -- Includes:
 -- 1. Profiles (User & Seller Accounts)
 -- 2. Properties (Posts with Categories, Media, and Plan Durations)
--- 3. Automatic 90-Day Expiry for Free Plan & Expiration Cleanup
+-- 3. Automatic 45-Day Expiry for Free Plan & Expiration Cleanup
 -- 4. Property Views & Seller Analytics
 -- 5. Leads / Inquiries System
 -- 6. Atomic Stored Procedures & Triggers
@@ -200,7 +200,7 @@ CREATE POLICY "Sellers can update received inquiries"
 
 -- -----------------------------------------------------------------------------
 -- 5. AUTOMATED EXPIRATION & PLAN DURATION TRIGGER
---    - Free Plan: exactly 90 days (auto-erased / expired)
+--    - Free Plan: exactly 45 days (auto-erased / expired)
 --    - Paid Plan: 180 days (6 months)
 --    - Premium Plan: 365 days (1 year)
 -- -----------------------------------------------------------------------------
@@ -210,14 +210,14 @@ BEGIN
     -- If expires_at is not explicitly set, calculate based on selected plan
     IF NEW.expires_at IS NULL THEN
         IF NEW.plan = 'Free' THEN
-            -- User requirement: Free plan posts erased/expired after 90 days
-            NEW.expires_at := COALESCE(NEW.created_at, NOW()) + INTERVAL '90 days';
+            -- User requirement: Free plan posts erased/expired after 45 days
+            NEW.expires_at := COALESCE(NEW.created_at, NOW()) + INTERVAL '45 days';
         ELSIF NEW.plan = 'Paid' THEN
             NEW.expires_at := COALESCE(NEW.created_at, NOW()) + INTERVAL '180 days';
         ELSIF NEW.plan = 'Premium' THEN
             NEW.expires_at := COALESCE(NEW.created_at, NOW()) + INTERVAL '365 days';
         ELSE
-            NEW.expires_at := COALESCE(NEW.created_at, NOW()) + INTERVAL '90 days';
+            NEW.expires_at := COALESCE(NEW.created_at, NOW()) + INTERVAL '45 days';
         END IF;
     END IF;
 
@@ -233,7 +233,7 @@ CREATE TRIGGER trg_property_expiration_on_insert
 
 -- -----------------------------------------------------------------------------
 -- 6. AUTOMATIC EXPIRED POSTS PURGE / CLEANUP FUNCTION
---    Permanently erases or marks expired posts older than 90 days for Free plan
+--    Permanently erases or marks expired posts older than 45 days for Free plan
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.erase_expired_free_listings()
 RETURNS INTEGER AS $$
