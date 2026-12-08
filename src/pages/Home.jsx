@@ -404,7 +404,7 @@ export default function Home() {
                 {plan.highlight && (
                   <>
                     <div className="absolute inset-x-8 -top-px h-px bg-gradient-to-r from-transparent via-[#B4B4B4] to-transparent" />
-                    <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#2B2B2B] text-white text-[10px] font-bold uppercase tracking-widest font-mono shadow-md">
+                    <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap px-3 py-1 rounded-full bg-[#2B2B2B] text-white text-[10px] font-bold uppercase tracking-widest font-mono shadow-md">
                       {plan.badge}
                     </div>
                   </>

@@ -2,9 +2,26 @@ import React, { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import ScrollReveal from '../components/common/ScrollReveal';
 import MediaUploader from '../components/common/MediaUploader';
+import PaymentStep from '../components/common/PaymentStep';
 import { LISTING_RULES } from '../config/listingRules';
 import { useAuth } from '../context/AuthContext';
 import { createPropertyListing, convertFileToWebImage } from '../lib/supabase';
+
+// Paid plans go through checkout before the listing is saved; Free skips it.
+const PAID_PLANS = {
+  Paid: {
+    name: 'Paid Verified',
+    price: 49,
+    days: 180,
+    perks: ['Verified Deed Badge', 'Prioritized search rankings', 'Active for 6 months'],
+  },
+  Premium: {
+    name: 'Premium Elite',
+    price: 129,
+    days: 365,
+    perks: ['Top homepage hero banner', 'Social media campaign push', 'Active for 1 year'],
+  },
+};
 
 export default function SubmitProperty() {
   const { user, profile } = useAuth();
@@ -20,6 +37,7 @@ export default function SubmitProperty() {
   const [videos, setVideos] = useState([]);
   const [mediaError, setMediaError] = useState('');
   const [submitError, setSubmitError] = useState('');
+  const [payment, setPayment] = useState(null);
 
   const { photos: PHOTO_LIMIT, videos: VIDEO_LIMIT } = LISTING_RULES;
   const mediaValid =
@@ -86,8 +104,28 @@ export default function SubmitProperty() {
     }));
   };
 
-  const handleSubmit = async (e) => {
+  const paidPlan = PAID_PLANS[formData.plan];
+
+  // Step 3 submit: paid plans go to checkout first, Free publishes straight away
+  const handleSubmit = (e) => {
     e.preventDefault();
+    if (paidPlan) {
+      setSubmitError('');
+      setStep(4);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    publishListing();
+  };
+
+  // Called by the checkout once payment succeeds. Returns false on failure so
+  // the checkout re-enables its button and the seller can retry.
+  const handlePaid = async (result) => {
+    setPayment(result);
+    return publishListing();
+  };
+
+  const publishListing = async () => {
     setSubmitting(true);
     setSubmitError('');
 
@@ -138,15 +176,17 @@ export default function SubmitProperty() {
 
       if (!res.success) {
         setSubmitError(res.error || 'Error creating listing. Please try again.');
-        return;
+        return false;
       }
 
       setCreatedListing(res.data);
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return true;
     } catch (err) {
       console.error(err);
       setSubmitError('Error creating listing. Please try again.');
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -165,7 +205,7 @@ export default function SubmitProperty() {
             Submit Property & Choose Plan
           </h1>
           <p className="text-sm text-[#2B2B2B] max-w-xl mx-auto font-medium leading-relaxed">
-            All listings enter public syndication. Choose Free Plan for 45-day syndication, or pick Paid/Premium with zero checkout barrier.
+            All listings enter public syndication. Choose the Free Plan for 45-day syndication, or upgrade to Paid/Premium with a quick secure checkout.
           </p>
         </div>
       </ScrollReveal>
@@ -182,8 +222,16 @@ export default function SubmitProperty() {
           </div>
           <span className="text-[#6E6E6E] font-bold">→</span>
           <div className={`px-4 py-2 rounded-full border transition-all ${step === 3 ? 'bg-[#111111] text-white border-[#111111] font-bold shadow-md' : 'bg-white text-[#2B2B2B] border-[#2B2B2B]/25 font-semibold'}`}>
-            03. Syndication Tier & Instant Activation
+            03. Syndication Tier
           </div>
+          {paidPlan && (
+            <>
+              <span className="text-[#6E6E6E] font-bold">→</span>
+              <div className={`px-4 py-2 rounded-full border transition-all ${step === 4 ? 'bg-[#111111] text-white border-[#111111] font-bold shadow-md' : 'bg-white text-[#2B2B2B] border-[#2B2B2B]/25 font-semibold'}`}>
+                04. Payment
+              </div>
+            </>
+          )}
         </div>
       </ScrollReveal>
 
@@ -223,6 +271,19 @@ export default function SubmitProperty() {
                 </div>
               )}
 
+              {payment && (
+                <div className="max-w-md mx-auto rounded-2xl border border-[#2B2B2B]/15 bg-[#F6F6F6] p-4 text-left text-xs space-y-1.5">
+                  <p className="font-bold text-[#111111] flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                    Payment confirmed
+                  </p>
+                  <div className="flex justify-between"><span className="text-[#555555]">Plan</span><span className="font-semibold text-[#111111]">{paidPlan?.name}</span></div>
+                  <div className="flex justify-between"><span className="text-[#555555]">Amount</span><span className="font-semibold text-[#111111]">${payment.amount.toFixed(2)}</span></div>
+                  <div className="flex justify-between"><span className="text-[#555555]">Card</span><span className="font-semibold text-[#111111]">{payment.brand} •••• {payment.last4}</span></div>
+                  <div className="flex justify-between"><span className="text-[#555555]">Receipt</span><span className="font-mono font-semibold text-[#111111]">{payment.receipt}</span></div>
+                </div>
+              )}
+
               <div className="pt-4 flex flex-wrap justify-center gap-3">
                 <Link to="/dashboard" className="btn-luxury px-6 py-3 rounded-xl text-xs font-bold shadow-md">
                   Go to Seller Dashboard (Track Views & Leads)
@@ -236,6 +297,21 @@ export default function SubmitProperty() {
                   </Link>
                 )}
               </div>
+            </div>
+          ) : step === 4 && paidPlan ? (
+            <div className="space-y-4">
+              {submitError && (
+                <p role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
+                  {submitError}
+                </p>
+              )}
+              <PaymentStep
+                plan={paidPlan}
+                listingTitle={formData.title}
+                email={formData.ownerEmail}
+                onBack={() => setStep(3)}
+                onPaid={handlePaid}
+              />
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-8">
@@ -500,7 +576,7 @@ export default function SubmitProperty() {
                 </div>
               )}
 
-              {/* STEP 3: Plan Selection & Instant Submission (NO PAYMENT GATEWAY) */}
+              {/* STEP 3: Plan Selection (paid plans continue to Step 4 checkout) */}
               {step === 3 && (
                 <div className="space-y-6">
                   <div className="border-b border-[#2B2B2B]/15 pb-3">
@@ -508,7 +584,7 @@ export default function SubmitProperty() {
                       Step 3: Select Plan & Launch Post
                     </h3>
                     <p className="text-xs text-[#555555] mt-1">
-                      Pick your syndication tier. No payment gateway or card needed — instantaneous post syndication.
+                      Pick your syndication tier. Free listings publish instantly; paid plans continue to a quick secure checkout.
                     </p>
                   </div>
 
@@ -659,7 +735,11 @@ export default function SubmitProperty() {
                       disabled={submitting}
                       className="btn-luxury px-8 py-3.5 rounded-xl text-xs font-bold shadow-lg flex items-center gap-2 cursor-pointer"
                     >
-                      {submitting ? 'Publishing Listing...' : `Publish Listing on ${formData.plan} Plan →`}
+                      {submitting
+                        ? 'Publishing Listing...'
+                        : paidPlan
+                        ? `Continue to Payment · $${paidPlan.price} →`
+                        : 'Publish Free Listing →'}
                     </button>
                   </div>
                 </div>

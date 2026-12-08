@@ -84,13 +84,15 @@ export default function PaymentStep({ plan, listingTitle, email, onBack, onPaid 
     if (hasErrors || processing) return;
     setProcessing(true);
     // Simulated charge until the payment provider is connected
-    setTimeout(() => {
-      onPaid({
+    setTimeout(async () => {
+      const ok = await onPaid({
         receipt: `RCPT-${Date.now().toString(36).toUpperCase()}`,
         amount: plan.price,
         last4: num.slice(-4),
         brand: brand || 'Card',
       });
+      // Parent returns false if saving the listing failed: let the seller retry
+      if (ok === false) setProcessing(false);
     }, 1600);
   };
 

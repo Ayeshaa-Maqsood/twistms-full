@@ -45,7 +45,7 @@ export default function HeroBlueprint() {
   const use3D = supported;
 
   // Tall enough to scrub through Blueprint -> Formation -> Reveal -> Handoff smoothly
-  const pinVh = reduce ? 100 : quality === 'high' ? 185 : 145;
+  const pinVh = reduce ? 100 : quality === 'high' ? 130 : 110;
 
   /* ---- 1:1 scroll progress across the pinned section (no spring lag) ---- */
   const { scrollYProgress } = useScroll({

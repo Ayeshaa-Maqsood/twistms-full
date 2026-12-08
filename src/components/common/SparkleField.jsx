@@ -71,6 +71,9 @@ export default function SparkleField() {
   const ref = useRef(null);
 
   useEffect(() => {
+    // Desktop only: on phones the animation loop competes with scrolling
+    if (!window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches) return undefined;
+
     const canvas = ref.current;
     const ctx = canvas.getContext('2d');
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
