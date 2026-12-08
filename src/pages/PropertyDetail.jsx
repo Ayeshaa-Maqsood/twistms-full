@@ -109,7 +109,7 @@ function ListingPage({ property }) {
   const reduce = useReducedMotion();
   const info = getListingDetails(property);
   const { toggleFavorite, isFavorite } = useFavorites();
-  const { user, isAdmin } = useAuth();
+  const { user, profile, isAdmin } = useAuth();
   const favorited = isFavorite(property.id);
 
   const [inquirySent, setInquirySent] = useState(false);
@@ -130,9 +130,9 @@ function ListingPage({ property }) {
     setVerifying(false);
   };
   const [inquiryForm, setInquiryForm] = useState({
-    name: user?.full_name || '',
-    email: user?.email || '',
-    phone: user?.phone || '',
+    name: profile?.full_name || '',
+    email: profile?.email || user?.email || '',
+    phone: profile?.phone || '',
     message: `I'm interested in ${property.title} (${property.id.toUpperCase()}). Please send more information.`
   });
   const [lightbox, setLightbox] = useState(null); // photo index or null
@@ -649,6 +649,13 @@ function ListingPage({ property }) {
                   <motion.div key="sent" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="p-5 rounded-xl bg-[#EFEFEF] border border-[#B4B4B4]/40 text-center space-y-2">
                     <p className="font-bold text-sm text-[#2B2B2B]">Inquiry Delivered to Seller!</p>
                     <p className="text-[#555555] text-[11px] font-medium">The listing owner has received your request in their seller dashboard.</p>
+                    {user ? (
+                      <Link to="/account" className="block text-[11px] font-bold text-[#111111] underline">See your sent messages in My Account</Link>
+                    ) : (
+                      <p className="text-[11px] text-[#555555]">
+                        <Link to="/register?type=buyer" className="font-bold text-[#111111] underline">Create a free buyer account</Link> to keep track of the messages you send.
+                      </p>
+                    )}
                     <button onClick={() => setInquirySent(false)} className="mt-2 text-[#6E6E6E] underline text-xs font-bold cursor-pointer">Send Another Inquiry</button>
                   </motion.div>
                 ) : (

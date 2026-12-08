@@ -1,9 +1,17 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ScrollReveal from '../components/common/ScrollReveal';
 
+const ACCOUNT_TYPES = [
+  { key: 'buyer', title: "I'm buying", text: 'Save homes, message sellers and keep track of your enquiries. Always free.' },
+  { key: 'seller', title: "I'm selling", text: 'List properties, see views and manage buyer enquiries in your seller dashboard.' },
+];
+
 export default function Register() {
+  const [searchParams] = useSearchParams();
+  const [accountType, setAccountType] = useState(searchParams.get('type') === 'buyer' ? 'buyer' : 'seller');
+  const isBuyer = accountType === 'buyer';
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -37,15 +45,15 @@ export default function Register() {
         password: formData.password,
         fullName: formData.fullName,
         phone: formData.phone,
-        role: 'seller',
-        plan: formData.plan,
+        role: accountType,
+        plan: isBuyer ? 'Free' : formData.plan,
       });
       if (res?.needsEmailConfirmation) {
         setAwaitingConfirmation(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
-      navigate('/dashboard');
+      navigate(isBuyer ? '/account' : '/dashboard');
     } catch (err) {
       setError(err.message || 'Registration failed.');
     } finally {
@@ -61,10 +69,12 @@ export default function Register() {
             Join TwistMS Syndicate
           </span>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-[#111111] font-editorial">
-            Create Seller Account & Choose Plan
+            {isBuyer ? 'Create Your Buyer Account' : 'Create Seller Account & Choose Plan'}
           </h1>
           <p className="text-xs text-[#555555] max-w-xl mx-auto">
-            Choose your syndication plan with zero payment barrier. Free plan listings automatically expire after 45 days.
+            {isBuyer
+              ? 'Save properties across devices and keep every message you send to sellers in one place.'
+              : 'Choose your syndication plan with zero payment barrier. Free plan listings automatically expire after 45 days.'}
           </p>
         </div>
       </ScrollReveal>
@@ -95,10 +105,36 @@ export default function Register() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-8">
+            {/* Account type */}
+            <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <legend className="sr-only">Account type</legend>
+              {ACCOUNT_TYPES.map((t) => (
+                <label
+                  key={t.key}
+                  className={`p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+                    accountType === t.key
+                      ? 'border-[#111111] bg-[#FAFAFA] shadow-md'
+                      : 'border-[#2B2B2B]/15 bg-white hover:border-[#888888]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="accountType"
+                    value={t.key}
+                    checked={accountType === t.key}
+                    onChange={() => setAccountType(t.key)}
+                    className="sr-only"
+                  />
+                  <span className="block font-bold text-sm text-[#111111] font-editorial">{t.title}</span>
+                  <span className="block text-[11px] text-[#555555] mt-1 leading-relaxed">{t.text}</span>
+                </label>
+              ))}
+            </fieldset>
+
             {/* Account Credentials */}
             <div className="space-y-4">
               <h2 className="text-sm font-mono uppercase font-bold text-[#111111] tracking-wider border-b border-[#2B2B2B]/10 pb-2">
-                1. Seller Identity & Profile
+                1. {isBuyer ? 'Your Details' : 'Seller Identity & Profile'}
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -161,6 +197,7 @@ export default function Register() {
             </div>
 
             {/* Choose Plan (No payment gateway needed - direct pick!) */}
+            {!isBuyer && (
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[#2B2B2B]/10 pb-2">
                 <h2 className="text-sm font-mono uppercase font-bold text-[#111111] tracking-wider">
@@ -260,6 +297,7 @@ export default function Register() {
                 </div>
               </div>
             </div>
+            )}
 
             {/* Submission Button */}
             <div className="pt-2">
@@ -268,7 +306,11 @@ export default function Register() {
                 disabled={loading}
                 className="w-full py-4 px-6 rounded-xl text-xs font-bold btn-luxury shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2"
               >
-                {loading ? 'Creating Your Account...' : `Register & Activate ${formData.plan} Plan`}
+                {loading
+                  ? 'Creating Your Account...'
+                  : isBuyer
+                  ? 'Create Buyer Account'
+                  : `Register & Activate ${formData.plan} Plan`}
                 <span>→</span>
               </button>
             </div>

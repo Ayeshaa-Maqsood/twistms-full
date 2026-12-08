@@ -1,7 +1,7 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { FavoritesProvider } from './context/FavoritesContext';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import Header from './components/common/Header';
 import Footer from './components/common/Footer';
 import AIAssistantWidget from './components/common/AIAssistantWidget';
@@ -24,6 +24,13 @@ import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import SellerDashboard from './pages/SellerDashboard';
 import AdminDashboard from './pages/AdminDashboard';
+import Account from './pages/Account';
+
+// Buyers have no listings yet, so "/dashboard" takes them to their account page
+function DashboardRoute() {
+  const { isBuyer } = useAuth();
+  return isBuyer ? <Navigate to="/account" replace /> : <SellerDashboard />;
+}
 
 function App() {
   return (
@@ -53,7 +60,8 @@ function App() {
                     <Route path="/register" element={<Register />} />
                     <Route path="/forgot-password" element={<ForgotPassword />} />
                     <Route path="/reset-password" element={<ResetPassword />} />
-                    <Route path="/dashboard" element={<RequireAuth><SellerDashboard /></RequireAuth>} />
+                    <Route path="/dashboard" element={<RequireAuth><DashboardRoute /></RequireAuth>} />
+                    <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />
                     <Route path="/admin" element={<RequireAuth requireAdmin><AdminDashboard /></RequireAuth>} />
                   </Routes>
                 </PageTransition>

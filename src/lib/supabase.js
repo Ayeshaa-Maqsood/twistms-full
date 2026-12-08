@@ -783,6 +783,7 @@ export async function submitPropertyInquiry(inquiryData) {
   newInquiry.property_title = inquiryData.property_title;
   newInquiry.created_at = new Date().toISOString();
   newInquiry.seller_id = inquiryData.seller_id || 'demo-seller-101';
+  newInquiry.buyer_id = inquiryData.buyer_id || null;
   const localInquiries = loadLocalInquiries();
   const created = {
     ...newInquiry,
@@ -791,6 +792,40 @@ export async function submitPropertyInquiry(inquiryData) {
   localInquiries.unshift(created);
   saveLocalInquiries(localInquiries);
   return { success: true, data: created };
+}
+
+/**
+ * Messages the signed-in buyer has sent to sellers, newest first, each with
+ * the listing's title and photo when the listing is still visible.
+ * @returns {Promise<{inquiries: Array, error: string|null}>}
+ */
+export async function getMyInquiries(userId) {
+  if (!userId) return { inquiries: [], error: null };
+  if (!isSupabaseConfigured) {
+    const mine = loadLocalInquiries().filter((i) => i.buyer_id === userId);
+    return { inquiries: mine, error: null };
+  }
+  try {
+    const { data, error } = await withTimeout(
+      supabase
+        .from('inquiries')
+        .select('id, property_id, message, status, created_at, property:properties(id, title, city, state_code, images)')
+        .eq('buyer_id', userId)
+        .order('created_at', { ascending: false })
+    );
+    if (error) return { inquiries: [], error: friendlyDbError(error) };
+    return {
+      inquiries: (data || []).map((i) => ({
+        ...i,
+        property_title: i.property?.title || null,
+        property_image: Array.isArray(i.property?.images) ? i.property.images[0] : null,
+        property_location: [i.property?.city, i.property?.state_code].filter(Boolean).join(', '),
+      })),
+      error: null,
+    };
+  } catch (err) {
+    return { inquiries: [], error: friendlyDbError(err) };
+  }
 }
 
 /**

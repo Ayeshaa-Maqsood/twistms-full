@@ -160,7 +160,7 @@ export function AuthProvider({ children }) {
       full_name: fullName,
       phone: phone || '',
       role,
-      agency_name: 'Independent Seller',
+      agency_name: role === 'buyer' ? '' : 'Independent Seller',
       current_plan: plan,
       created_at: new Date().toISOString(),
     };
@@ -291,6 +291,23 @@ export function AuthProvider({ children }) {
 
   // Admin comes only from the profile's role, which users cannot change themselves.
   const isAdmin = profile?.role === 'admin';
+  const isBuyer = (profile || user)?.role === 'buyer';
+
+  // After a buyer's first listing the database makes them a seller
+  // (migration 008); reload the profile so the site shows seller tools.
+  async function refreshProfile() {
+    if (isSupabaseConfigured) {
+      if (user?.id) await fetchProfile(user.id);
+      return;
+    }
+    const current = profile || user;
+    if (current?.role === 'buyer') {
+      const updated = { ...current, role: 'seller' };
+      setUser(updated);
+      setProfile(updated);
+      localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(updated));
+    }
+  }
 
   return (
     <AuthContext.Provider
@@ -300,6 +317,8 @@ export function AuthProvider({ children }) {
         loading,
         currentPlan: profile?.current_plan || user?.current_plan || 'Free',
         isAdmin,
+        isBuyer,
+        refreshProfile,
         signUp,
         signIn,
         requestPasswordReset,

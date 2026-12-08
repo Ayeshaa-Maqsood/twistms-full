@@ -144,6 +144,12 @@ export default function SellerDashboard() {
             >
               <span>+ Create New Listing</span>
             </Link>
+            <Link
+              to="/account"
+              className="px-4 py-2.5 rounded-xl text-xs font-semibold border border-[#2B2B2B]/20 bg-white hover:bg-[#F5F5F5] text-[#222222] transition-colors"
+            >
+              My Account
+            </Link>
             <button
               onClick={() => {
                 signOut();

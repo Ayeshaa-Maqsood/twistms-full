@@ -13,7 +13,11 @@ export default function Header() {
   const location = useLocation();
   const reduce = useReducedMotion();
   const { favorites, setIsDrawerOpen } = useFavorites();
-  const { user, profile, currentPlan, signOut } = useAuth();
+  const { user, profile, currentPlan, signOut, isBuyer } = useAuth();
+  // Buyers' home base is their account page; sellers' is the dashboard
+  const homeLink = isBuyer
+    ? { to: '/account', label: 'My Account', title: 'Saved properties and your messages' }
+    : { to: '/dashboard', label: 'Dashboard', title: 'Open Seller Dashboard' };
 
   // Compact, more opaque bar once the page scrolls (no height change = no layout shift)
   const { scrollY } = useScroll();
@@ -144,15 +148,17 @@ export default function Header() {
             {user ? (
               <div className="flex items-center gap-2">
                 <Link
-                  to="/dashboard"
+                  to={homeLink.to}
                   className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/20 text-xs font-bold text-white transition-all shadow-sm"
-                  title="Open Seller Dashboard"
+                  title={homeLink.title}
                 >
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Dashboard</span>
-                  <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-[#B4B4B4] text-[#111111]">
-                    {currentPlan}
-                  </span>
+                  <span>{homeLink.label}</span>
+                  {!isBuyer && (
+                    <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-[#B4B4B4] text-[#111111]">
+                      {currentPlan}
+                    </span>
+                  )}
                 </Link>
 
                 <MagneticButton strength={0.22} radius={8}>
@@ -177,7 +183,7 @@ export default function Header() {
                     to="/register"
                     className="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 bg-[#B4B4B4] text-[#111111] hover:bg-[#E0E0E0] shadow-[0_10px_24px_-10px_rgba(180, 180, 180,0.8)] transition-colors duration-300"
                   >
-                    <span>Join as Seller</span>
+                    <span>Sign Up</span>
                   </Link>
                 </MagneticButton>
               </div>
@@ -188,10 +194,10 @@ export default function Header() {
           <div className="lg:hidden flex items-center gap-2">
             {user && (
               <Link
-                to="/dashboard"
+                to={homeLink.to}
                 className="px-2.5 py-1.5 rounded-lg bg-white/10 text-[11px] font-bold text-white border border-white/15"
               >
-                Dashboard
+                {homeLink.label}
               </Link>
             )}
             <button
@@ -275,13 +281,23 @@ export default function Header() {
                   transition={{ duration: 0.35, ease: EASE }}
                 >
                   <Link
-                    to="/dashboard"
+                    to={homeLink.to}
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center justify-between px-3 py-3 rounded-lg text-sm font-bold text-emerald-400 bg-white/5"
                   >
-                    <span>Seller Dashboard ({currentPlan} Plan)</span>
+                    <span>{isBuyer ? 'My Account' : `Seller Dashboard (${currentPlan} Plan)`}</span>
                     <span>→</span>
                   </Link>
+                  {!isBuyer && (
+                    <Link
+                      to="/account"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center justify-between px-3 py-3 rounded-lg text-sm font-bold text-white/80"
+                    >
+                      <span>My Account</span>
+                      <span>→</span>
+                    </Link>
+                  )}
                 </motion.div>
               ) : (
                 <div className="grid grid-cols-2 gap-2 pt-2">

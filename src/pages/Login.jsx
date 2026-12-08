@@ -49,13 +49,13 @@ export default function Login() {
       <ScrollReveal direction="down">
         <div className="text-center mb-8">
           <span className="text-[11px] font-mono uppercase tracking-widest text-[#6E6E6E] font-extrabold">
-            Seller & Agent Portal
+            Buyer & Seller Accounts
           </span>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-[#111111] font-editorial mt-1">
-            Access Your Seller Account
+            Sign In to TwistMS
           </h1>
           <p className="text-xs text-[#555555] mt-2">
-            Monitor real-time listing views, manage syndication plans, and respond to buyer inquiries.
+            Buyers: your saved homes and messages. Sellers: your listings, views and buyer inquiries.
           </p>
         </div>
       </ScrollReveal>

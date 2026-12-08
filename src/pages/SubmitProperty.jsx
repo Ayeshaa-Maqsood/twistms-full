@@ -25,7 +25,7 @@ const PAID_PLANS = {
 };
 
 export default function SubmitProperty() {
-  const { user, profile } = useAuth();
+  const { user, profile, isBuyer, refreshProfile } = useAuth();
   const [searchParams] = useSearchParams();
   const queryPlan = searchParams.get('plan');
 
@@ -197,6 +197,8 @@ export default function SubmitProperty() {
       }
 
       uploadedMediaRef.current = null;
+      // A buyer's first listing turns their account into a seller account
+      if (isBuyer) refreshProfile();
       setCreatedListing(res.data);
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
