@@ -85,7 +85,7 @@ function ListingPage({ property }) {
   const reduce = useReducedMotion();
   const info = getListingDetails(property);
   const { toggleFavorite, isFavorite } = useFavorites();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const favorited = isFavorite(property.id);
 
   const [inquirySent, setInquirySent] = useState(false);
@@ -184,14 +184,16 @@ function ListingPage({ property }) {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleAdminVerify}
-            disabled={verifying}
-            className="shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors cursor-pointer"
-          >
-            {verifying ? 'Verifying...' : '✓ Approve & Publish Listing'}
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={handleAdminVerify}
+              disabled={verifying}
+              className="shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors cursor-pointer"
+            >
+              {verifying ? 'Verifying...' : '✓ Approve & Publish Listing'}
+            </button>
+          )}
         </div>
       )}
 

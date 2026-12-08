@@ -29,6 +29,13 @@ const DEMO_ADMIN = {
 
 const LOCAL_USER_KEY = 'twistms_current_user_v2';
 
+// Offline demo mode: only when no Supabase keys are set (local development).
+// With a real database, demo accounts and local logins are never used.
+export const DEMO_MODE = !isSupabaseConfigured;
+
+const PLAN_CHANGE_DISABLED_MESSAGE =
+  'Plan upgrades will be available once online payments are set up. Please contact TwistMS support to change your plan.';
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -48,18 +55,13 @@ export function AuthProvider({ children }) {
           console.warn('Error loading Supabase session:', err);
         }
       } else {
-        // Fallback local user if stored
+        // Demo mode: restore the demo user saved in this browser, if any
         try {
           const saved = localStorage.getItem(LOCAL_USER_KEY);
           if (saved) {
             const parsed = JSON.parse(saved);
             setUser(parsed);
             setProfile(parsed);
-          } else {
-            // Default to demo seller so user can test the Seller Dashboard immediately
-            setUser(DEMO_SELLER);
-            setProfile(DEMO_SELLER);
-            localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(DEMO_SELLER));
           }
         } catch (e) {
           console.error(e);
@@ -71,15 +73,31 @@ export function AuthProvider({ children }) {
     initAuth();
 
     if (isSupabaseConfigured) {
-      const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-        if (session?.user) {
-          setUser(session.user);
-          await fetchProfile(session.user.id);
-        } else {
+      // Don't await Supabase calls inside this callback (supabase-js can deadlock);
+      // defer the profile fetch instead. When a different user signs in, keep
+      // `loading` true until their profile (and role) is known so admin pages
+      // don't flash "no access".
+      let currentUserId = null;
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+        const nextUser = session?.user || null;
+        if (!nextUser) {
+          currentUserId = null;
           setUser(null);
           setProfile(null);
+          setLoading(false);
+          return;
         }
-        setLoading(false);
+        if (nextUser.id === currentUserId) {
+          setUser(nextUser); // token refresh etc.
+          return;
+        }
+        currentUserId = nextUser.id;
+        setLoading(true);
+        setTimeout(async () => {
+          await fetchProfile(nextUser.id);
+          setUser(nextUser);
+          setLoading(false);
+        }, 0);
       });
 
       return () => {
@@ -105,7 +123,9 @@ export function AuthProvider({ children }) {
     }
   }
 
-  // Sign up new user (Seller or Buyer)
+  // Sign up new user (Seller or Buyer).
+  // The database decides the plan (always Free until payments exist) and only
+  // accepts 'seller' or 'buyer' as a role, whatever is sent from here.
   async function signUp({ email, password, fullName, phone, role = 'seller', plan = 'Free' }) {
     if (isSupabaseConfigured) {
       const { data, error } = await supabase.auth.signUp({
@@ -115,8 +135,7 @@ export function AuthProvider({ children }) {
           data: {
             full_name: fullName,
             phone,
-            role,
-            current_plan: plan,
+            role: role === 'buyer' ? 'buyer' : 'seller',
           },
         },
       });
@@ -179,27 +198,15 @@ export function AuthProvider({ children }) {
     localStorage.removeItem(LOCAL_USER_KEY);
   }
 
-  // Instant plan selection without payment gateway
+  // Plan changes. With a real database, users cannot change their own plan
+  // (the database blocks it) until payments are added; admins set plans for now.
   async function selectPlan(newPlan) {
-    if (isSupabaseConfigured && user?.id) {
-      try {
-        const { error } = await supabase
-          .from('profiles')
-          .update({
-            current_plan: newPlan,
-            plan_selected_at: new Date().toISOString(),
-          })
-          .eq('id', user.id);
-
-        if (error) throw error;
-        setProfile((prev) => ({ ...prev, current_plan: newPlan }));
-        return { success: true };
-      } catch (err) {
-        console.warn('Failed to update plan in Supabase:', err);
-      }
+    if (isSupabaseConfigured) {
+      if ((profile?.current_plan || 'Free') === newPlan) return { success: true };
+      return { success: false, error: PLAN_CHANGE_DISABLED_MESSAGE };
     }
 
-    // Fallback local update
+    // Demo mode: local update
     const updated = {
       ...(profile || user || DEMO_SELLER),
       current_plan: newPlan,
@@ -213,16 +220,14 @@ export function AuthProvider({ children }) {
 
   // Update profile info
   async function updateProfile(updates) {
-    if (isSupabaseConfigured && user?.id) {
-      try {
-        const { error } = await supabase
-          .from('profiles')
-          .update(updates)
-          .eq('id', user.id);
-        if (error) throw error;
-      } catch (err) {
-        console.error(err);
-      }
+    if (isSupabaseConfigured) {
+      if (!user?.id) return { success: false, error: 'You need to be signed in.' };
+      // Role and plan are protected by the database; don't send them.
+      const { role: _role, current_plan: _plan, plan_selected_at: _ps, id: _id, email: _email, ...safe } = updates;
+      const { error } = await supabase.from('profiles').update(safe).eq('id', user.id);
+      if (error) return { success: false, error: error.message };
+      setProfile((prev) => ({ ...prev, ...safe }));
+      return { success: true };
     }
 
     const updated = { ...(profile || user), ...updates };
@@ -232,7 +237,9 @@ export function AuthProvider({ children }) {
     return { success: true };
   }
 
+  // Demo accounts exist only in offline demo mode.
   function loginAsAdmin() {
+    if (!DEMO_MODE) return { success: false, error: 'Demo accounts are disabled.' };
     setUser(DEMO_ADMIN);
     setProfile(DEMO_ADMIN);
     localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(DEMO_ADMIN));
@@ -240,17 +247,15 @@ export function AuthProvider({ children }) {
   }
 
   function loginAsDemoSeller() {
+    if (!DEMO_MODE) return { success: false, error: 'Demo accounts are disabled.' };
     setUser(DEMO_SELLER);
     setProfile(DEMO_SELLER);
     localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(DEMO_SELLER));
     return { success: true, user: DEMO_SELLER };
   }
 
-  const isAdmin = Boolean(
-    profile?.role === 'admin' ||
-    user?.email === 'admin@twistms.com' ||
-    user?.id === 'admin-101'
-  );
+  // Admin comes only from the profile's role, which users cannot change themselves.
+  const isAdmin = profile?.role === 'admin';
 
   return (
     <AuthContext.Provider
@@ -268,6 +273,7 @@ export function AuthProvider({ children }) {
         loginAsAdmin,
         loginAsDemoSeller,
         isConfigured: isSupabaseConfigured,
+        isDemoMode: DEMO_MODE,
       }}
     >
       {children}

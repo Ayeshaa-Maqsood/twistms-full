@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ScrollReveal from '../components/common/ScrollReveal';
 
@@ -8,8 +8,11 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const { signIn } = useAuth();
+  const { signIn, isDemoMode, loginAsDemoSeller, loginAsAdmin } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Page the visitor was trying to open before being sent to login
+  const returnTo = location.state?.from || '/dashboard';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -17,7 +20,7 @@ export default function Login() {
     setLoading(true);
     try {
       await signIn({ email, password });
-      navigate('/dashboard');
+      navigate(returnTo, { replace: true });
     } catch (err) {
       setError(err.message || 'Invalid email or password.');
     } finally {
@@ -25,16 +28,14 @@ export default function Login() {
     }
   };
 
-  const handleDemoLogin = async () => {
-    setLoading(true);
-    try {
-      await signIn({ email: 'seller@twistms.com', password: 'demo-password' });
-      navigate('/dashboard');
-    } catch (err) {
-      setError(err.message || 'Failed demo sign in');
-    } finally {
-      setLoading(false);
+  // Offline demo mode only (no Supabase keys configured)
+  const handleDemoLogin = (asAdmin = false) => {
+    const res = asAdmin ? loginAsAdmin() : loginAsDemoSeller();
+    if (!res.success) {
+      setError(res.error);
+      return;
     }
+    navigate(asAdmin ? '/admin' : returnTo, { replace: true });
   };
 
   return (
@@ -102,13 +103,27 @@ export default function Login() {
           </form>
 
           <div className="mt-5 pt-5 border-t border-[#2B2B2B]/10 text-center space-y-3">
-            <button
-              type="button"
-              onClick={handleDemoLogin}
-              className="w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-[#F5F5F5] hover:bg-[#EAEAEA] text-[#222222] border border-[#2B2B2B]/15 transition-all"
-            >
-              ⚡ Instant Demo Seller Login (Marcus Vance)
-            </button>
+            {isDemoMode && (
+              <div className="space-y-2">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-amber-700 font-bold">
+                  Offline demo mode (no database connected)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleDemoLogin(false)}
+                  className="w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-[#F5F5F5] hover:bg-[#EAEAEA] text-[#222222] border border-[#2B2B2B]/15 transition-all"
+                >
+                  Demo Seller Login
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDemoLogin(true)}
+                  className="w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-[#F5F5F5] hover:bg-[#EAEAEA] text-[#222222] border border-[#2B2B2B]/15 transition-all"
+                >
+                  Demo Admin Login
+                </button>
+              </div>
+            )}
 
             <p className="text-xs text-[#555555]">
               Don't have a seller account yet?{' '}

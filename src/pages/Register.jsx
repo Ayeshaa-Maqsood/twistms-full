@@ -76,27 +76,6 @@ export default function Register() {
                   ? 'Supabase limits free projects to 3 confirmation emails per hour by default. To disable this permanently: Go to Supabase Dashboard → Authentication → Providers → Email → Turn OFF "Confirm email" → Save.'
                   : error}
               </p>
-              {error.includes('rate limit') && (
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      localStorage.setItem('twistms_current_user_v2', JSON.stringify({
-                        id: `seller-${Date.now()}`,
-                        email: formData.email,
-                        full_name: formData.fullName || 'Seller',
-                        role: 'seller',
-                        current_plan: formData.plan,
-                        phone: formData.phone,
-                      }));
-                      window.location.href = '/dashboard';
-                    }}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#111111] text-white font-bold text-[11px] hover:bg-[#333333] transition-colors"
-                  >
-                    ⚡ Continue to Seller Dashboard (Bypass Rate Limit) →
-                  </button>
-                </div>
-              )}
             </div>
           )}
 

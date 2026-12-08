@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { BRAND, whatsappLink } from '../../config/brand';
+import { useAuth } from '../../context/AuthContext';
 
 const SOCIAL_ICONS = {
   facebook: (
@@ -12,6 +13,7 @@ const SOCIAL_ICONS = {
 };
 
 export default function Footer() {
+  const { isAdmin } = useAuth();
   return (
     <footer className="border-t border-[#2B2B2B]/15 bg-[#FFFFFF] relative overflow-hidden text-[#555555] text-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
@@ -66,7 +68,9 @@ export default function Footer() {
               <li><Link to="/agents" className="hover:text-[#B4B4B4] transition-colors font-bold text-[#111111]">Find an Agent Directory →</Link></li>
               <li><Link to="/submit" className="hover:text-[#B4B4B4] transition-colors font-bold text-[#111111]">Submit Property Deed →</Link></li>
               <li><Link to="/dashboard" className="hover:text-[#B4B4B4] transition-colors font-bold text-[#111111]">Seller Dashboard →</Link></li>
-              <li><Link to="/admin" className="hover:text-[#B4B4B4] transition-colors font-bold text-amber-700">Admin Verification Portal ⚙️ →</Link></li>
+              {isAdmin && (
+                <li><Link to="/admin" className="hover:text-[#B4B4B4] transition-colors font-bold text-amber-700">Admin Verification Portal ⚙️ →</Link></li>
+              )}
             </ul>
           </div>
 

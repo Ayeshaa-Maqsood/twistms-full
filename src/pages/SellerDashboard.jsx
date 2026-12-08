@@ -30,7 +30,7 @@ export default function SellerDashboard() {
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [activeTab, setActiveTab] = useState('listings'); // 'listings' | 'inquiries' | 'plan'
-  const [planMessage, setPlanMessage] = useState('');
+  const [planMessage, setPlanMessage] = useState(null); // { ok, text }
   const [listingSearch, setListingSearch] = useState('');
   const [copiedId, setCopiedId] = useState(null);
   const [editingProperty, setEditingProperty] = useState(null);
@@ -71,10 +71,12 @@ export default function SellerDashboard() {
   };
 
   const handlePlanChange = async (newPlan) => {
-    await selectPlan(newPlan);
-    setPlanMessage(`Your account has been switched to ${newPlan} plan!`);
+    const res = await selectPlan(newPlan);
+    setPlanMessage(res.success
+      ? { ok: true, text: `Your account has been switched to ${newPlan} plan!` }
+      : { ok: false, text: res.error });
     await loadDashboard();
-    setTimeout(() => setPlanMessage(''), 4500);
+    setTimeout(() => setPlanMessage(null), 4500);
   };
 
   const handleToggleInquiryStatus = async (inqId, currentStatus) => {
@@ -575,8 +577,12 @@ export default function SellerDashboard() {
           </div>
 
           {planMessage && (
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-bold">
-              ✓ {planMessage}
+            <div className={`p-4 rounded-xl border text-xs font-bold ${
+              planMessage.ok
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-amber-50 border-amber-300 text-amber-900'
+            }`}>
+              {planMessage.ok ? '✓ ' : ''}{planMessage.text}
             </div>
           )}
 

@@ -7,6 +7,7 @@ import Footer from './components/common/Footer';
 import AIAssistantWidget from './components/common/AIAssistantWidget';
 import FavoritesDrawer from './components/common/FavoritesDrawer';
 import ScrollProgressBar from './components/common/ScrollProgressBar';
+import RequireAuth from './components/common/RequireAuth';
 import IntroCurtain from './components/motion/IntroCurtain';
 import PageTransition from './components/motion/PageTransition';
 import Home from './pages/Home';
@@ -42,12 +43,12 @@ function App() {
                     <Route path="/agents" element={<Agents />} />
                     <Route path="/pricing" element={<Pricing />} />
                     <Route path="/contact" element={<Contact />} />
-                    <Route path="/submit" element={<SubmitProperty />} />
+                    <Route path="/submit" element={<RequireAuth><SubmitProperty /></RequireAuth>} />
                     <Route path="/property/:id" element={<PropertyDetail />} />
                     <Route path="/login" element={<Login />} />
                     <Route path="/register" element={<Register />} />
-                    <Route path="/dashboard" element={<SellerDashboard />} />
-                    <Route path="/admin" element={<AdminDashboard />} />
+                    <Route path="/dashboard" element={<RequireAuth><SellerDashboard /></RequireAuth>} />
+                    <Route path="/admin" element={<RequireAuth requireAdmin><AdminDashboard /></RequireAuth>} />
                   </Routes>
                 </PageTransition>
               </main>
