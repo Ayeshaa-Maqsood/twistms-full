@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { propertiesData } from '../data/properties';
-import { getActiveProperties } from '../lib/supabase';
+import { getActiveProperties, INITIAL_LISTINGS } from '../lib/supabase';
 import PropertyCard from '../components/common/PropertyCard';
 import InteractiveMapView from '../components/common/InteractiveMapView';
 import ScrollReveal from '../components/common/ScrollReveal';
@@ -25,7 +24,7 @@ export default function Search() {
   const [typeFilter, setTypeFilter] = useState('All');
   const [priceSort, setPriceSort] = useState('default');
   const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'map'
-  const [allProperties, setAllProperties] = useState(propertiesData);
+  const [allProperties, setAllProperties] = useState(INITIAL_LISTINGS);
   const [syncingLive, setSyncingLive] = useState(true);
 
   useEffect(() => {
@@ -40,7 +39,7 @@ export default function Search() {
       setSyncingLive(true);
       try {
         const active = await getActiveProperties();
-        if (activeFlag && active && active.length > 0) {
+        if (activeFlag && Array.isArray(active)) {
           setAllProperties(active);
         }
       } finally {

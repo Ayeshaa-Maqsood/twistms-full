@@ -5,7 +5,15 @@ import { propertiesData } from '../data/properties';
 import { getListingDetails } from '../data/propertyDetails';
 import { useFavorites } from '../context/FavoritesContext';
 import { useAuth } from '../context/AuthContext';
-import { getPropertyById, recordPropertyView, submitPropertyInquiry, verifyPropertyListing } from '../lib/supabase';
+import {
+  getPropertyById,
+  getActiveProperties,
+  recordPropertyView,
+  submitPropertyInquiry,
+  verifyPropertyListing,
+  SHOW_DEMO_LISTINGS,
+  INITIAL_LISTINGS,
+} from '../lib/supabase';
 import PropertyCard from '../components/common/PropertyCard';
 import ScrollReveal from '../components/common/ScrollReveal';
 import { whatsappLink } from '../config/brand';
@@ -48,15 +56,18 @@ function FactRow({ label, value }) {
 
 export default function PropertyDetail() {
   const { id } = useParams();
-  const [property, setProperty] = useState(() => propertiesData.find((p) => p.id === id) || null);
+  const [property, setProperty] = useState(() =>
+    (SHOW_DEMO_LISTINGS && propertiesData.find((p) => p.id === id)) || null
+  );
   const [loading, setLoading] = useState(!property);
 
   useEffect(() => {
     let active = true;
     async function loadProp() {
-      const live = await getPropertyById(id);
+      setLoading(true);
+      const found = await getPropertyById(id);
       if (active) {
-        setProperty((prev) => live || prev || propertiesData[0]);
+        setProperty(found); // null => "not found" (never show a different listing)
         setLoading(false);
       }
     }
@@ -65,6 +76,20 @@ export default function PropertyDetail() {
       active = false;
     };
   }, [id]);
+
+  if (!loading && !property) {
+    return (
+      <div className="min-h-[50vh] flex flex-col items-center justify-center space-y-4 px-4 text-center">
+        <h1 className="text-2xl font-extrabold text-[#111111] font-editorial">Listing not found</h1>
+        <p className="text-xs text-[#555555] max-w-sm">
+          This listing doesn't exist, has expired, or is still waiting for approval.
+        </p>
+        <Link to="/search" className="btn-luxury px-5 py-2.5 rounded-xl text-xs font-bold">
+          Browse properties
+        </Link>
+      </div>
+    );
+  }
 
   if (loading || !property) {
     return (
@@ -117,7 +142,13 @@ function ListingPage({ property }) {
   const pricePerAcre = property.acreage > 0 && !property.pricePeriod ? Math.round(property.price / property.acreage) : null;
   const locationLine = [property.city, info.county, `${property.stateCode} ${property.zip}`].filter(Boolean).join(', ');
   // Closest matches first (same category or state), topped up to three listings
-  const others = propertiesData.filter((p) => p.id !== property.id);
+  const [allActive, setAllActive] = useState(INITIAL_LISTINGS);
+  useEffect(() => {
+    let alive = true;
+    getActiveProperties().then((list) => { if (alive && Array.isArray(list)) setAllActive(list); });
+    return () => { alive = false; };
+  }, []);
+  const others = allActive.filter((p) => String(p.id) !== String(property.id));
   const isClose = (p) => p.category === property.category || p.stateCode === property.stateCode;
   const similarList = [...others.filter(isClose), ...others.filter((p) => !isClose(p))].slice(0, 3);
 
@@ -708,7 +739,7 @@ function ListingPage({ property }) {
       </div>
 
       {/* Similar listings */}
-      <section className="pt-6">
+      {similarList.length > 0 && <section className="pt-6">
         <h2 className="text-xl sm:text-2xl font-extrabold text-[#111111] font-editorial">Similar Properties</h2>
         <p className="text-xs text-[#555555] mt-1 font-medium mb-5">Other listings in the same category or state you may want to compare.</p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -716,7 +747,7 @@ function ListingPage({ property }) {
             <PropertyCard key={p.id} property={p} />
           ))}
         </div>
-      </section>
+      </section>}
 
       {/* Lightbox */}
       <AnimatePresence>

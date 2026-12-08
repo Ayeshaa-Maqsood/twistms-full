@@ -53,6 +53,10 @@ export default function AdminDashboard() {
     try {
       const res = await getAdminDashboardData();
       setData(res);
+      if (res.error) {
+        setActionMessage(`Couldn't load all data: ${res.error}`);
+        setActionIsError(true);
+      }
     } catch (e) {
       console.error('Error loading admin data:', e);
     } finally {

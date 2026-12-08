@@ -19,6 +19,15 @@ export const isSupabaseConfigured = Boolean(
   !supabaseAnonKey.includes('your-anon-key')
 );
 
+// Sample listings from src/data/properties.js: always shown in offline demo mode.
+// On the live site only if VITE_SHOW_DEMO_LISTINGS=true (e.g. until real listings exist).
+// They can't receive inquiries, since they have no owner account.
+export const SHOW_DEMO_LISTINGS =
+  !isSupabaseConfigured || import.meta.env.VITE_SHOW_DEMO_LISTINGS === 'true';
+
+// What list pages show before the first fetch finishes
+export const INITIAL_LISTINGS = SHOW_DEMO_LISTINGS ? propertiesData : [];
+
 // Create live Supabase client
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey)
@@ -368,9 +377,11 @@ export async function getActiveProperties(filters = {}) {
   } else {
     if (!_activeFetchPromise) {
       _activeFetchPromise = (async () => {
-        let supabaseListings = [];
-
+        // Live database: real listings only (plus sample listings if switched on).
+        // Never mix in this browser's local storage, which holds stale/demo copies.
         if (isSupabaseConfigured) {
+          const demo = SHOW_DEMO_LISTINGS ? getInitialMockProperties() : [];
+          let supabaseListings;
           try {
             const query = supabase
               .from('properties')
@@ -380,14 +391,19 @@ export async function getActiveProperties(filters = {}) {
               .order('created_at', { ascending: false });
 
             const { data, error } = await withTimeout(query, 8000);
-            if (!error && Array.isArray(data)) {
-              supabaseListings = data.map(normalizeProperty);
-            }
+            if (error) throw error;
+            supabaseListings = (data || []).map(normalizeProperty);
           } catch (err) {
-            console.warn('Supabase fetch timed out or failed, using local store:', err);
+            console.warn('Loading listings failed:', err);
+            return demo; // not cached, so the next page load retries
           }
+          const merged = [...supabaseListings, ...demo];
+          _activePropertiesCache = merged;
+          _activePropertiesCacheTime = Date.now();
+          return merged;
         }
 
+        // Offline demo mode: listings saved in this browser
         const localListings = loadLocalProperties();
         const combinedMap = new Map();
 
@@ -396,11 +412,6 @@ export async function getActiveProperties(filters = {}) {
           if (new Date(p.expires_at) > now) {
             combinedMap.set(String(p.id), normalizeProperty(p));
           }
-        });
-
-        // Supabase live listings overwrite/prepend
-        supabaseListings.forEach((p) => {
-          combinedMap.set(String(p.id), normalizeProperty(p));
         });
 
         // Sort so real user-created / newest listings appear first
@@ -438,49 +449,33 @@ export async function getActiveProperties(filters = {}) {
 export async function getPropertyById(id) {
   if (!id) return null;
 
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-
-  // 1. If it's a valid UUID, query Supabase cloud database directly
-  if (isSupabaseConfigured && isUuid) {
-    try {
-      const { data, error } = await supabase
-        .from('properties')
-        .select('*')
-        .eq('id', id)
-        .maybeSingle();
-
-      if (!error && data) return normalizeProperty(data);
-    } catch (e) {
-      console.warn('Supabase getPropertyById error:', e);
+  // Live database: real listings have UUID ids. Returns null when the listing
+  // doesn't exist or isn't visible to this user (never a different listing).
+  if (isSupabaseConfigured) {
+    if (isUuid(String(id))) {
+      try {
+        const { data, error } = await supabase
+          .from('properties')
+          .select('*')
+          .eq('id', id)
+          .maybeSingle();
+        if (error) console.warn('getPropertyById error:', error.message);
+        return data ? normalizeProperty(data) : null;
+      } catch (e) {
+        console.warn('getPropertyById error:', e);
+        return null;
+      }
     }
+    const demo = SHOW_DEMO_LISTINGS && propertiesData.find((p) => String(p.id) === String(id));
+    return demo ? getInitialMockProperties().find((p) => p.id === String(id)) : null;
   }
 
-  // 2. Try static properties
+  // Offline demo mode: sample listings, then listings saved in this browser
   const staticFound = propertiesData.find((p) => String(p.id) === String(id));
   if (staticFound) return normalizeProperty(staticFound);
 
-  // 3. Try local store
-  const all = loadLocalProperties();
-  const found = all.find((p) => String(p.id) === String(id));
-  if (found) return normalizeProperty(found);
-
-  // 4. If still not found and Supabase is configured, check recent Supabase records
-  if (isSupabaseConfigured) {
-    try {
-      const { data } = await supabase
-        .from('properties')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(10);
-
-      if (data && data.length > 0) {
-        // Fallback to the latest user created post in Supabase if this was an offline ID
-        return normalizeProperty(data[0]);
-      }
-    } catch (_) {}
-  }
-
-  return null;
+  const found = loadLocalProperties().find((p) => String(p.id) === String(id));
+  return found ? normalizeProperty(found) : null;
 }
 
 /**
@@ -646,54 +641,50 @@ export async function getSellerDashboardData(userId) {
   let listings = [];
   let inquiries = [];
 
-  // 1. Try Supabase
-  if (isSupabaseConfigured && userId) {
-    try {
-      const [propsRes, inqRes] = await Promise.all([
-        supabase
-          .from('properties')
-          .select('*')
-          .eq('user_id', currentUserId)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('inquiries')
-          .select('*')
-          .eq('seller_id', currentUserId)
-          .order('created_at', { ascending: false })
-      ]);
-
-      if (propsRes.data && propsRes.data.length > 0) {
-        listings = propsRes.data.map(normalizeProperty);
+  // 1. Live database only
+  if (isSupabaseConfigured) {
+    let error = null;
+    if (!isUuid(userId)) {
+      error = 'Please sign in to see your dashboard.';
+    } else {
+      try {
+        const [propsRes, inqRes] = await Promise.all([
+          supabase
+            .from('properties')
+            .select('*')
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('inquiries')
+            .select('*')
+            .eq('seller_id', userId)
+            .order('created_at', { ascending: false }),
+        ]);
+        if (propsRes.error || inqRes.error) error = friendlyDbError(propsRes.error || inqRes.error);
+        listings = (propsRes.data || []).map(normalizeProperty);
+        inquiries = inqRes.data || [];
+      } catch (e) {
+        error = friendlyDbError(e);
       }
-      if (inqRes.data && inqRes.data.length > 0) {
-        inquiries = inqRes.data;
-      }
-    } catch (e) {
-      console.warn('Supabase dashboard fetch error:', e);
     }
+    return { ...buildSellerStats(listings, inquiries), error };
   }
 
-  // 2. Merge with locally saved listings for this seller (or demo seller)
+  // 2. Offline demo mode: listings saved in this browser for this seller (or demo seller)
   const localProps = loadLocalProperties();
   const localSellerProps = localProps.filter(
     (p) => String(p.user_id) === String(currentUserId) || currentUserId === 'demo-seller-101'
   );
 
-  // Combine listings deduplicating by ID
-  const map = new Map();
-  localSellerProps.forEach((p) => map.set(String(p.id), normalizeProperty(p)));
-  listings.forEach((p) => map.set(String(p.id), normalizeProperty(p)));
+  listings = localSellerProps.map(normalizeProperty);
+  inquiries = loadLocalInquiries().filter(
+    (i) => String(i.seller_id) === String(currentUserId) || currentUserId === 'demo-seller-101'
+  );
 
-  const finalListingList = Array.from(map.values());
+  return { ...buildSellerStats(listings, inquiries), error: null };
+}
 
-  // Load inquiries
-  if (inquiries.length === 0) {
-    const localInqs = loadLocalInquiries();
-    inquiries = localInqs.filter(
-      (i) => String(i.seller_id) === String(currentUserId) || currentUserId === 'demo-seller-101'
-    );
-  }
-
+function buildSellerStats(finalListingList, inquiries) {
   const now = new Date();
   const totalViews = finalListingList.reduce((acc, curr) => acc + (Number(curr.views_count) || 0), 0);
   const activeListings = finalListingList.filter((p) => p.status === 'active' && new Date(p.expires_at) > now);
@@ -917,11 +908,12 @@ export async function verifyPropertyListing(id, approve = true) {
  * Fetch all platform listings & inquiries for Admin Dashboard
  */
 export async function getAdminDashboardData() {
-  let listings = [];
+  let allListings = [];
   let inquiries = [];
+  let error = null;
 
-  // 1. Fetch from Supabase
   if (isSupabaseConfigured) {
+    // Live database only. Admin rights come from the database rules (is_admin()).
     try {
       const [propsRes, inqRes] = await Promise.all([
         supabase
@@ -931,36 +923,20 @@ export async function getAdminDashboardData() {
         supabase
           .from('inquiries')
           .select('*')
-          .order('created_at', { ascending: false })
+          .order('created_at', { ascending: false }),
       ]);
-
-      if (propsRes.data && propsRes.data.length > 0) {
-        listings = propsRes.data.map(normalizeProperty);
-      }
-      if (inqRes.data && inqRes.data.length > 0) {
-        inquiries = inqRes.data;
-      }
+      if (propsRes.error || inqRes.error) error = friendlyDbError(propsRes.error || inqRes.error);
+      allListings = (propsRes.data || []).map(normalizeProperty);
+      inquiries = inqRes.data || [];
     } catch (e) {
-      console.warn('Admin fetch Supabase error:', e);
+      error = friendlyDbError(e);
     }
-  }
-
-  // 2. Merge with real local store (exclude hardcoded mock properties)
-  const localProps = loadLocalProperties();
-  const map = new Map();
-
-  // Exclude placeholder mock properties so admin only manages real user submissions
-  const realLocalProps = localProps.filter((p) => {
-    const isMock = propertiesData.some((mp) => String(mp.id).toLowerCase() === String(p.id).toLowerCase());
-    return !isMock;
-  });
-
-  realLocalProps.forEach((p) => map.set(String(p.id), normalizeProperty(p)));
-  listings.forEach((p) => map.set(String(p.id), normalizeProperty(p)));
-
-  const allListings = Array.from(map.values());
-
-  if (inquiries.length === 0) {
+  } else {
+    // Offline demo mode: listings submitted in this browser (not the sample listings)
+    const mockIds = new Set(propertiesData.map((mp) => String(mp.id).toLowerCase()));
+    allListings = loadLocalProperties()
+      .filter((p) => !mockIds.has(String(p.id).toLowerCase()))
+      .map(normalizeProperty);
     inquiries = loadLocalInquiries();
   }
 
@@ -975,6 +951,7 @@ export async function getAdminDashboardData() {
     activeListings,
     rejectedListings,
     inquiries,
+    error,
     stats: {
       totalListings: allListings.length,
       pendingCount: pendingListings.length,

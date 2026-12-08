@@ -28,6 +28,7 @@ export default function SellerDashboard() {
   });
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [seeding, setSeeding] = useState(false);
   const [activeTab, setActiveTab] = useState('listings'); // 'listings' | 'inquiries' | 'plan'
   const [planMessage, setPlanMessage] = useState(null); // { ok, text }
@@ -40,6 +41,7 @@ export default function SellerDashboard() {
     try {
       const data = await getSellerDashboardData(user?.id);
       setDashboardData(data);
+      setLoadError(data.error || '');
     } catch (err) {
       console.error('Failed to load seller dashboard', err);
     } finally {
@@ -153,6 +155,12 @@ export default function SellerDashboard() {
           </div>
         </div>
       </ScrollReveal>
+
+      {loadError && (
+        <div role="alert" className="p-4 rounded-2xl bg-red-50 border border-red-300 text-xs text-red-800 font-bold">
+          Couldn't load your dashboard: {loadError}
+        </div>
+      )}
 
       {/* Free Plan 90-Day Policy Alert */}
       {currentPlan === 'Free' && (

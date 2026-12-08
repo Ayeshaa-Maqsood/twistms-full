@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { propertiesData, platformStats, listingPlans } from '../data/properties';
-import { getActiveProperties } from '../lib/supabase';
+import { platformStats, listingPlans } from '../data/properties';
+import { getActiveProperties, INITIAL_LISTINGS } from '../lib/supabase';
 import PropertyCard from '../components/common/PropertyCard';
 import MortgageCalculator from '../components/common/MortgageCalculator';
 import TestimonialsSection from '../components/sections/TestimonialsSection';
@@ -53,13 +53,13 @@ export default function Home() {
   const [activeCategory, setActiveCategory] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedState, setSelectedState] = useState('');
-  const [propertiesList, setPropertiesList] = useState(propertiesData);
+  const [propertiesList, setPropertiesList] = useState(INITIAL_LISTINGS);
 
   useEffect(() => {
     let mounted = true;
     async function loadProps() {
       const active = await getActiveProperties();
-      if (mounted && active && active.length > 0) {
+      if (mounted && Array.isArray(active)) {
         setPropertiesList(active);
       }
     }
