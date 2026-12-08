@@ -616,11 +616,15 @@ export async function deletePropertyListing(id) {
     try {
       // .select() returns the deleted rows, so we can tell "deleted" from
       // "not allowed / not found" (RLS hides rows instead of raising an error).
-      const { data, error } = await supabase.from('properties').delete().eq('id', id).select('id');
+      const { data, error } = await supabase.from('properties').delete().eq('id', id).select('id, images, videos');
       if (error) return { success: false, error: friendlyDbError(error) };
       if (!data || data.length === 0) {
         return { success: false, error: "This listing wasn't deleted. It may already be gone, or you don't have permission." };
       }
+      // Also delete its uploaded photos/videos (best effort; imported lazily to
+      // avoid a circular import with media.js)
+      const files = [...(data[0].images || []), ...(data[0].videos || [])];
+      import('./media').then((m) => m.removeListingMedia(files)).catch(() => {});
       invalidatePropertyCaches();
       return { success: true };
     } catch (err) {

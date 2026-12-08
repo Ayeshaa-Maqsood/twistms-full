@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import ScrollReveal from '../components/common/ScrollReveal';
 import MediaUploader from '../components/common/MediaUploader';
 import PaymentStep from '../components/common/PaymentStep';
 import { LISTING_RULES } from '../config/listingRules';
 import { useAuth } from '../context/AuthContext';
-import { createPropertyListing, convertFileToWebImage } from '../lib/supabase';
+import { createPropertyListing, CATEGORY_FALLBACK_IMAGES } from '../lib/supabase';
+import { uploadListingMedia, removeListingMedia, validateVideos } from '../lib/media';
 
 // Paid plans go through checkout before the listing is saved; Free skips it.
 const PAID_PLANS = {
@@ -37,6 +38,8 @@ export default function SubmitProperty() {
   const [videos, setVideos] = useState([]);
   const [mediaError, setMediaError] = useState('');
   const [submitError, setSubmitError] = useState('');
+  const [uploadProgress, setUploadProgress] = useState(null); // { done, total }
+  const uploadedMediaRef = useRef(null); // files uploaded for a listing not yet saved
   const [payment, setPayment] = useState(null);
 
   const { photos: PHOTO_LIMIT, videos: VIDEO_LIMIT } = LISTING_RULES;
@@ -50,6 +53,11 @@ export default function SubmitProperty() {
       if (photos.length < PHOTO_LIMIT.min) parts.push(`at least ${PHOTO_LIMIT.min} photos`);
       if (videos.length < VIDEO_LIMIT.min) parts.push(`at least ${VIDEO_LIMIT.min} video`);
       setMediaError(`Please add ${parts.join(' and ')} to continue.`);
+      return;
+    }
+    const videoProblem = validateVideos(videos);
+    if (videoProblem) {
+      setMediaError(videoProblem);
       return;
     }
     setMediaError('');
@@ -130,22 +138,31 @@ export default function SubmitProperty() {
     setSubmitError('');
 
     try {
-      // Convert all uploaded photos into permanent universal web images (works on all phones)
-      const convertedImages = await Promise.all(
-        photos.map((p) => convertFileToWebImage(p, formData.category))
-      );
+      // Upload photos and videos once; a retry (e.g. after a failed save) reuses them
+      // as long as the seller hasn't changed the files.
+      const mediaKey = `${photos.map((p) => p.id).join('|')}#${videos.map((v) => v.id).join('|')}`;
+      let media = uploadedMediaRef.current?.key === mediaKey ? uploadedMediaRef.current : null;
+      if (!media) {
+        setUploadProgress({ done: 0, total: photos.length + videos.length });
+        const up = await uploadListingMedia({
+          photos,
+          videos,
+          userId: user?.id,
+          category: formData.category,
+          onProgress: (done, total) => setUploadProgress({ done, total }),
+        });
+        setUploadProgress(null);
+        if (!up.success) {
+          setSubmitError(up.error);
+          return false;
+        }
+        media = { key: mediaKey, images: up.images, videos: up.videos };
+        uploadedMediaRef.current = media;
+      }
 
-      const imageUrls = convertedImages.filter(Boolean);
+      const imageUrls = media.images.filter(Boolean);
       if (imageUrls.length === 0) {
-        imageUrls.push(
-          formData.category === 'Land'
-            ? 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80'
-            : formData.category === 'Commercial'
-            ? 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80'
-            : formData.category === 'Rental'
-            ? 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=1200&q=80'
-            : 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80'
-        );
+        imageUrls.push(CATEGORY_FALLBACK_IMAGES[formData.category] || CATEGORY_FALLBACK_IMAGES.Residential);
       }
 
       const res = await createPropertyListing({
@@ -166,7 +183,7 @@ export default function SubmitProperty() {
         locationUrl: formData.locationUrl || '',
         plan: formData.plan,
         images: imageUrls,
-        videos: videos.map((v) => v.name || 'video.mp4'),
+        videos: media.videos,
         ownerName: formData.ownerName,
         ownerEmail: formData.ownerEmail,
         ownerPhone: formData.ownerPhone,
@@ -179,6 +196,7 @@ export default function SubmitProperty() {
         return false;
       }
 
+      uploadedMediaRef.current = null;
       setCreatedListing(res.data);
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -189,8 +207,16 @@ export default function SubmitProperty() {
       return false;
     } finally {
       setSubmitting(false);
+      setUploadProgress(null);
     }
   };
+
+  // If the seller leaves without finishing, delete files uploaded for a listing
+  // that was never saved.
+  useEffect(() => () => {
+    const pending = uploadedMediaRef.current;
+    if (pending) removeListingMedia([...pending.images, ...pending.videos]);
+  }, []);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
@@ -300,6 +326,11 @@ export default function SubmitProperty() {
             </div>
           ) : step === 4 && paidPlan ? (
             <div className="space-y-4">
+              {uploadProgress && (
+                <p role="status" className="p-3 rounded-xl bg-[#F5F5F5] border border-[#2B2B2B]/15 text-xs text-[#111111] font-semibold">
+                  Uploading photos and videos: {uploadProgress.done} of {uploadProgress.total}...
+                </p>
+              )}
               {submitError && (
                 <p role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
                   {submitError}
@@ -735,7 +766,9 @@ export default function SubmitProperty() {
                       disabled={submitting}
                       className="btn-luxury px-8 py-3.5 rounded-xl text-xs font-bold shadow-lg flex items-center gap-2 cursor-pointer"
                     >
-                      {submitting
+                      {uploadProgress
+                        ? `Uploading media ${uploadProgress.done} of ${uploadProgress.total}...`
+                        : submitting
                         ? 'Publishing Listing...'
                         : paidPlan
                         ? `Continue to Payment · $${paidPlan.price} →`

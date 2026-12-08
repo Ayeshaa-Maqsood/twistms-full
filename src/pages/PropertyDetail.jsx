@@ -540,7 +540,18 @@ function ListingPage({ property }) {
           {info.videos.length > 0 && (
             <InfoSection id="videos" title="Video Tours" sub="Walkthrough and drone videos supplied by the seller (1–5 per listing).">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {info.videos.map((v) => (
+                {info.videos.map((v) => v.src ? (
+                  <div key={v.src} className="relative aspect-video rounded-xl overflow-hidden bg-[#111111]">
+                    <video
+                      src={v.src}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="w-full h-full object-contain bg-black"
+                      aria-label={v.title}
+                    />
+                  </div>
+                ) : (
                   <a
                     key={v.title}
                     href="#contact"

@@ -152,6 +152,13 @@ export function getListingDetails(property) {
     ],
     utilities: d.utilities || { Electric: 'Grid Connected', Water: 'Municipal / Well', Sewer: 'Standard' },
     photos: uniquePhotos.length > 0 ? uniquePhotos : [mainImage],
-    videos: (d.videos || []).map((v) => ({ ...v, poster: img(v.poster, 900) })),
+    videos: [
+      // Videos the seller uploaded (Supabase Storage URLs). Old listings may hold
+      // placeholder names like "video.mp4", which aren't real files, so skip them.
+      ...(Array.isArray(property.videos) ? property.videos : [])
+        .filter((src) => typeof src === 'string' && /^https?:\/\//.test(src))
+        .map((src, i) => ({ title: `Video tour ${i + 1}`, src })),
+      ...(d.videos || []).map((v) => ({ ...v, poster: img(v.poster, 900) })),
+    ],
   };
 }
