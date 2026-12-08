@@ -41,6 +41,31 @@ export function invalidatePropertyCaches() {
   _activeFetchPromise = null;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value) {
+  return typeof value === 'string' && UUID_RE.test(value);
+}
+
+/**
+ * Turns a Supabase/network error into a message we can show to users.
+ * supabase-js returns { error } instead of throwing, so every write must check it.
+ */
+export function friendlyDbError(error) {
+  if (!error) return 'Something went wrong. Please try again.';
+  const msg = String(error.message || error);
+  if (error.code === '42501' || /row-level security|permission denied/i.test(msg)) {
+    // Our own trigger messages (e.g. plan limits) are already user-friendly
+    return /plan/i.test(msg) && !/row-level security/i.test(msg)
+      ? msg
+      : "You don't have permission to do that. Please sign in with the right account.";
+  }
+  if (/timed out|Failed to fetch|NetworkError/i.test(msg)) {
+    return 'Could not reach the server. Check your internet connection and try again.';
+  }
+  return msg;
+}
+
 function withTimeout(promise, ms = 8000) {
   return Promise.race([
     promise,
@@ -465,23 +490,18 @@ export async function recordPropertyView(propertyId, viewerId = null) {
   if (!propertyId) return;
 
   if (isSupabaseConfigured) {
-    try {
-      await supabase.rpc('record_property_view', {
-        p_property_id: propertyId,
-        p_viewer_id: viewerId,
-      });
-    } catch (e) {
-      // If RPC fails or not yet created, update directly
-      try {
-        await supabase
-          .from('properties')
-          .update({ views_count: supabase.raw ? supabase.raw('views_count + 1') : 1 })
-          .eq('id', propertyId);
-      } catch (_) {}
-    }
+    // Only real listings (UUIDs) live in the database. View counting is best-effort,
+    // so a failure is logged, not shown.
+    if (!isUuid(String(propertyId))) return;
+    const { error } = await supabase.rpc('record_property_view', {
+      p_property_id: propertyId,
+      p_viewer_id: viewerId,
+    });
+    if (error) console.warn('record_property_view failed:', error.message);
+    return;
   }
 
-  // Update in local store
+  // Offline demo mode: update in local store
   const props = loadLocalProperties();
   const idx = props.findIndex((p) => String(p.id) === String(propertyId));
   if (idx !== -1) {
@@ -509,15 +529,9 @@ export async function createPropertyListing(propertyData, user) {
     ? propertyData.images
     : [propertyData.image || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80'];
 
-  // Construct metadata embed so seller contact and location pin survive even if custom columns aren't in schema
-  const sellerMeta = {
-    owner_name: propertyData.ownerName || '',
-    owner_email: propertyData.ownerEmail || '',
-    owner_phone: propertyData.ownerPhone || '',
-    location_url: propertyData.locationUrl || propertyData.location_url || '',
-  };
-  const metaComment = `\n\n<!--SELLER_METADATA:${JSON.stringify(sellerMeta)}-->`;
-  const fullDescription = `${(propertyData.description || 'Verified property listing on TwistMS.').trim()}${metaComment}`;
+  // Seller contact and map pin are stored in their own columns (owner_*, location_url).
+  // Older listings embedded them in the description; normalizeProperty still reads those.
+  const fullDescription = (propertyData.description || 'Verified property listing on TwistMS.').trim();
 
   // 1. Clean payload with ONLY columns that exist in public.properties
   const dbPayload = {
@@ -548,72 +562,46 @@ export async function createPropertyListing(propertyData, user) {
     has_tax_receipt: propertyData.hasTaxReceipt !== undefined ? Boolean(propertyData.hasTaxReceipt) : true,
   };
 
-  let savedRecord = null;
-
-  // 2. Insert into Supabase cloud database so every phone and computer can view it
+  // 2. Live database: save there or report the real error (no silent local fallback,
+  //    which made listings appear "posted" on one device only).
   if (isSupabaseConfigured) {
+    if (!isUuid(user?.id)) {
+      return { success: false, error: 'Please sign in to submit a listing.' };
+    }
+
+    const payload = {
+      ...dbPayload,
+      owner_name: propertyData.ownerName || null,
+      owner_email: propertyData.ownerEmail || null,
+      owner_phone: propertyData.ownerPhone || null,
+      location_url: propertyData.locationUrl || propertyData.location_url || null,
+      user_id: user.id,
+    };
+
     try {
-      const isValidUuid = Boolean(
-        user?.id &&
-        typeof user.id === 'string' &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id)
+      const { data, error } = await withTimeout(
+        supabase.from('properties').insert([payload]).select().single(),
+        20000
       );
-
-      // First attempt: try with direct columns if the database has them
-      const attempt1 = {
-        ...dbPayload,
-        owner_name: propertyData.ownerName || null,
-        owner_email: propertyData.ownerEmail || null,
-        owner_phone: propertyData.ownerPhone || null,
-        location_url: propertyData.locationUrl || propertyData.location_url || null,
-        ...(isValidUuid ? { user_id: user.id } : {})
-      };
-
-      const res1 = await supabase
-        .from('properties')
-        .insert([attempt1])
-        .select()
-        .single();
-
-      if (!res1.error && res1.data) {
-        savedRecord = normalizeProperty(res1.data);
-      } else if (res1.error) {
-        // If custom columns don't exist yet, retry with base columns (metadata is embedded in description)
-        const attempt2 = {
-          ...dbPayload,
-          ...(isValidUuid ? { user_id: user.id } : {})
-        };
-        const res2 = await supabase
-          .from('properties')
-          .insert([attempt2])
-          .select()
-          .single();
-
-        if (!res2.error && res2.data) {
-          savedRecord = normalizeProperty(res2.data);
-        } else if (res2.error) {
-          console.warn('Supabase property insert error:', res2.error.message);
-        }
-      }
+      if (error) return { success: false, error: friendlyDbError(error) };
+      invalidatePropertyCaches();
+      return { success: true, data: normalizeProperty(data) };
     } catch (err) {
-      console.warn('Supabase property insert network exception:', err);
+      return { success: false, error: friendlyDbError(err) };
     }
   }
 
-  // 3. Fallback or mirror to local store
-  if (!savedRecord) {
-    savedRecord = normalizeProperty({
-      ...dbPayload,
-      id: `prop-${Date.now()}`,
-      user_id: user?.id || 'demo-seller-101',
-      ownerName: propertyData.ownerName || user?.full_name || 'Seller',
-      ownerPhone: propertyData.ownerPhone || user?.phone || '',
-      ownerEmail: propertyData.ownerEmail || user?.email || '',
-      locationUrl: propertyData.locationUrl || propertyData.location_url || '',
-    });
-  }
+  // 3. Offline demo mode: save in this browser only
+  const savedRecord = normalizeProperty({
+    ...dbPayload,
+    id: `prop-${Date.now()}`,
+    user_id: user?.id || 'demo-seller-101',
+    ownerName: propertyData.ownerName || user?.full_name || 'Seller',
+    ownerPhone: propertyData.ownerPhone || user?.phone || '',
+    ownerEmail: propertyData.ownerEmail || user?.email || '',
+    locationUrl: propertyData.locationUrl || propertyData.location_url || '',
+  });
 
-  // Save to local store so it appears instantly across the entire UI
   const props = loadLocalProperties();
   props.unshift(savedRecord);
   saveLocalProperties(props);
@@ -623,59 +611,22 @@ export async function createPropertyListing(propertyData, user) {
 }
 
 /**
- * Auto-sync any local offline posts to Supabase cloud (only when explicitly invoked)
- */
-export async function syncLocalPropertiesToSupabase() {
-  if (!isSupabaseConfigured) return;
-  try {
-    const localProps = loadLocalProperties();
-    const localOnly = localProps.filter((p) => String(p.id).startsWith('prop-'));
-    
-    for (const item of localOnly) {
-      const payload = {
-        title: item.title,
-        category: item.category || 'Residential',
-        type: item.type || 'Sale',
-        price: Number(item.price) || 0,
-        price_period: item.pricePeriod || null,
-        address: item.address || '',
-        city: item.city || 'Austin',
-        state: item.state || 'Texas',
-        state_code: item.stateCode || 'TX',
-        zip: String(item.zip || '78701'),
-        bedrooms: Number(item.bedrooms) || 0,
-        bathrooms: Number(item.bathrooms) || 0,
-        sqft: Number(item.sqft) || 0,
-        acreage: Number(item.acreage) || 0,
-        description: item.description || '',
-        images: item.images || [item.image],
-        videos: item.videos || [],
-        plan: item.plan || 'Free',
-        status: 'active',
-        expires_at: item.expires_at,
-        views_count: item.views_count || 0,
-        featured: false,
-        verified: true,
-      };
-
-      await supabase.from('properties').insert([payload]);
-    }
-  } catch (e) {
-    console.warn('Auto-sync to Supabase:', e);
-  }
-}
-
-// Note: Do not auto-sync local posts on module init to prevent duplicate inserts and network congestion.
-
-/**
  * Delete property
  */
 export async function deletePropertyListing(id) {
   if (isSupabaseConfigured) {
     try {
-      await supabase.from('properties').delete().eq('id', id);
-    } catch (e) {
-      console.warn(e);
+      // .select() returns the deleted rows, so we can tell "deleted" from
+      // "not allowed / not found" (RLS hides rows instead of raising an error).
+      const { data, error } = await supabase.from('properties').delete().eq('id', id).select('id');
+      if (error) return { success: false, error: friendlyDbError(error) };
+      if (!data || data.length === 0) {
+        return { success: false, error: "This listing wasn't deleted. It may already be gone, or you don't have permission." };
+      }
+      invalidatePropertyCaches();
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: friendlyDbError(err) };
     }
   }
 
@@ -796,20 +747,44 @@ export async function seedSampleListingForSeller(user) {
  * Send buyer inquiry to seller
  */
 export async function submitPropertyInquiry(inquiryData) {
+  // Only send columns that exist in public.inquiries
   const newInquiry = {
-    ...inquiryData,
+    property_id: inquiryData.property_id,
+    seller_id: inquiryData.seller_id,
+    buyer_id: isUuid(inquiryData.buyer_id) ? inquiryData.buyer_id : null,
+    name: (inquiryData.name || '').trim(),
+    email: (inquiryData.email || '').trim(),
+    phone: (inquiryData.phone || '').trim() || null,
+    message: (inquiryData.message || '').trim(),
     status: 'unread',
-    created_at: new Date().toISOString()
   };
 
+  if (!newInquiry.name || !newInquiry.email || !newInquiry.message) {
+    return { success: false, error: 'Please fill in your name, email and message.' };
+  }
+
   if (isSupabaseConfigured) {
+    // Demo listings and listings without an owner account can't receive messages
+    if (!isUuid(String(newInquiry.property_id)) || !isUuid(newInquiry.seller_id)) {
+      return {
+        success: false,
+        error: "This listing can't receive online messages. Please contact the seller by phone or WhatsApp.",
+      };
+    }
     try {
-      await supabase.from('inquiries').insert([newInquiry]);
-    } catch (e) {
-      console.warn('Supabase inquiry submission failed:', e);
+      // No .select(): visitors aren't allowed to read inquiries back.
+      const { error } = await withTimeout(supabase.from('inquiries').insert([newInquiry]), 10000);
+      if (error) return { success: false, error: friendlyDbError(error) };
+      return { success: true, data: newInquiry };
+    } catch (err) {
+      return { success: false, error: friendlyDbError(err) };
     }
   }
 
+  // Offline demo mode: keep in this browser
+  newInquiry.property_title = inquiryData.property_title;
+  newInquiry.created_at = new Date().toISOString();
+  newInquiry.seller_id = inquiryData.seller_id || 'demo-seller-101';
   const localInquiries = loadLocalInquiries();
   const created = {
     ...newInquiry,
@@ -826,9 +801,16 @@ export async function submitPropertyInquiry(inquiryData) {
 export async function updateInquiryStatus(inquiryId, newStatus) {
   if (isSupabaseConfigured) {
     try {
-      await supabase.from('inquiries').update({ status: newStatus }).eq('id', inquiryId);
-    } catch (e) {
-      console.warn(e);
+      const { data, error } = await supabase
+        .from('inquiries')
+        .update({ status: newStatus })
+        .eq('id', inquiryId)
+        .select('id');
+      if (error) return { success: false, error: friendlyDbError(error) };
+      if (!data || data.length === 0) return { success: false, error: "You don't have permission to update this inquiry." };
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: friendlyDbError(err) };
     }
   }
 
@@ -838,6 +820,7 @@ export async function updateInquiryStatus(inquiryId, newStatus) {
     localInquiries[idx].status = newStatus;
     saveLocalInquiries(localInquiries);
   }
+  return { success: true };
 }
 
 /**
@@ -847,29 +830,11 @@ export async function updateInquiryStatus(inquiryId, newStatus) {
 export async function updatePropertyListing(id, updates) {
   if (!id) return { success: false, error: 'No ID provided' };
 
-  // Prepare metadata updates if seller contact or location_url changed
-  let updatedDescription = updates.description;
-  if (
-    updates.ownerName !== undefined ||
-    updates.owner_name !== undefined ||
-    updates.ownerPhone !== undefined ||
-    updates.owner_phone !== undefined ||
-    updates.ownerEmail !== undefined ||
-    updates.owner_email !== undefined ||
-    updates.locationUrl !== undefined ||
-    updates.location_url !== undefined
-  ) {
-    const sellerMeta = {
-      owner_name: updates.ownerName || updates.owner_name || '',
-      owner_email: updates.ownerEmail || updates.owner_email || '',
-      owner_phone: updates.ownerPhone || updates.owner_phone || '',
-      location_url: updates.locationUrl || updates.location_url || '',
-    };
-    const cleanDesc = (updates.description || '')
-      .replace(/<!--SELLER_METADATA:[\s\S]*?-->/g, '')
-      .trim();
-    updatedDescription = `${cleanDesc}\n\n<!--SELLER_METADATA:${JSON.stringify(sellerMeta)}-->`;
-  }
+  // Seller contact now lives in its own columns; strip any old embedded copy
+  // from the description when it is saved.
+  const updatedDescription = updates.description !== undefined
+    ? String(updates.description).replace(/<!--SELLER_METADATA:[\s\S]*?-->/g, '').trim()
+    : undefined;
 
   const cleanPayload = {
     ...(updates.title !== undefined && { title: updates.title }),
@@ -898,28 +863,28 @@ export async function updatePropertyListing(id, updates) {
     updated_at: new Date().toISOString(),
   };
 
-  // 1. Update Supabase
+  // 1. Live database: report the real result. RLS hides rows you can't edit
+  //    instead of raising an error, so check that a row actually came back.
+  //    (Sellers can't change plan/verified/featured; the database keeps the old values.)
   if (isSupabaseConfigured) {
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('properties')
         .update(cleanPayload)
-        .eq('id', id);
-
-      if (error && error.message.includes('column')) {
-        // Fallback without custom columns (metadata is embedded in description)
-        const { owner_name, owner_email, owner_phone, location_url, ...basePayload } = cleanPayload;
-        await supabase
-          .from('properties')
-          .update(basePayload)
-          .eq('id', id);
+        .eq('id', id)
+        .select();
+      if (error) return { success: false, error: friendlyDbError(error) };
+      if (!data || data.length === 0) {
+        return { success: false, error: "This listing wasn't updated. It may have been removed, or you don't have permission." };
       }
-    } catch (e) {
-      console.warn('Supabase update failed, using local update:', e);
+      invalidatePropertyCaches();
+      return { success: true, data: normalizeProperty(data[0]) };
+    } catch (err) {
+      return { success: false, error: friendlyDbError(err) };
     }
   }
 
-  // 2. Update in local store
+  // 2. Offline demo mode: update in local store
   const props = loadLocalProperties();
   const idx = props.findIndex((p) => String(p.id) === String(id));
   if (idx !== -1) {

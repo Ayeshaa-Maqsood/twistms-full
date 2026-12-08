@@ -19,6 +19,7 @@ export default function SubmitProperty() {
   const [photos, setPhotos] = useState([]);
   const [videos, setVideos] = useState([]);
   const [mediaError, setMediaError] = useState('');
+  const [submitError, setSubmitError] = useState('');
 
   const { photos: PHOTO_LIMIT, videos: VIDEO_LIMIT } = LISTING_RULES;
   const mediaValid =
@@ -88,6 +89,7 @@ export default function SubmitProperty() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
+    setSubmitError('');
 
     try {
       // Convert all uploaded photos into permanent universal web images (works on all phones)
@@ -134,12 +136,17 @@ export default function SubmitProperty() {
         hasTaxReceipt: formData.hasTaxReceipt,
       }, user);
 
+      if (!res.success) {
+        setSubmitError(res.error || 'Error creating listing. Please try again.');
+        return;
+      }
+
       setCreatedListing(res.data);
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       console.error(err);
-      alert('Error creating listing. Please try again.');
+      setSubmitError('Error creating listing. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -190,10 +197,10 @@ export default function SubmitProperty() {
                 ✓
               </div>
               <h2 className="text-3xl font-extrabold text-[#111111] font-editorial">
-                Property Successfully Syndicated!
+                Listing Submitted for Review!
               </h2>
               <p className="text-xs text-[#2B2B2B] max-w-md mx-auto leading-relaxed font-medium">
-                Your listing for <span className="font-bold text-[#111111]">{formData.title || 'the submitted parcel'}</span> has been activated under the <span className="font-bold text-[#111111]">{formData.plan} Plan</span> (Ref: <span className="font-mono text-[#6E6E6E] font-bold">{refToken}</span>).
+                Your listing for <span className="font-bold text-[#111111]">{formData.title || 'the submitted parcel'}</span> has been received under the <span className="font-bold text-[#111111]">{formData.plan} Plan</span> (Ref: <span className="font-mono text-[#6E6E6E] font-bold">{refToken}</span>). It will go live once the TwistMS team has verified it.
               </p>
 
               {formData.plan === 'Free' ? (
@@ -208,10 +215,10 @@ export default function SubmitProperty() {
               ) : (
                 <div className="max-w-md mx-auto p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-left text-xs text-emerald-900 space-y-1">
                   <p className="font-bold flex items-center gap-1.5">
-                    <span>👑</span> {formData.plan} Plan Activated Instantly
+                    <span>👑</span> {formData.plan} Plan Listing
                   </p>
                   <p>
-                    Your listing is verified and prioritized with extended syndication and social media spotlight!
+                    Once approved, your listing gets extended syndication and social media spotlight.
                   </p>
                 </div>
               )}
@@ -632,6 +639,12 @@ export default function SubmitProperty() {
                       </div>
                     </div>
                   </div>
+
+                  {submitError && (
+                    <p role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
+                      {submitError}
+                    </p>
+                  )}
 
                   <div className="pt-4 flex justify-between">
                     <button

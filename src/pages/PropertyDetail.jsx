@@ -90,21 +90,20 @@ function ListingPage({ property }) {
 
   const [inquirySent, setInquirySent] = useState(false);
   const [inquiryLoading, setInquiryLoading] = useState(false);
+  const [inquiryError, setInquiryError] = useState('');
   const [verifying, setVerifying] = useState(false);
+  const [verifyError, setVerifyError] = useState('');
   const [localProp, setLocalProp] = useState(property);
 
   const isVerified = localProp.verified && localProp.status === 'active';
 
   const handleAdminVerify = async () => {
     setVerifying(true);
-    try {
-      await verifyPropertyListing(localProp.id, true);
-      setLocalProp((prev) => ({ ...prev, verified: true, status: 'active' }));
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setVerifying(false);
-    }
+    setVerifyError('');
+    const res = await verifyPropertyListing(localProp.id, true);
+    if (res.success) setLocalProp((prev) => ({ ...prev, verified: true, status: 'active' }));
+    else setVerifyError(res.error);
+    setVerifying(false);
   };
   const [inquiryForm, setInquiryForm] = useState({
     name: user?.full_name || '',
@@ -193,6 +192,9 @@ function ListingPage({ property }) {
             >
               {verifying ? 'Verifying...' : '✓ Approve & Publish Listing'}
             </button>
+          )}
+          {verifyError && (
+            <p role="alert" className="text-[11px] text-red-700 font-semibold">{verifyError}</p>
           )}
         </div>
       )}
@@ -607,12 +609,11 @@ function ListingPage({ property }) {
                     onSubmit={async (e) => {
                       e.preventDefault();
                       setInquiryLoading(true);
-                      await submitPropertyInquiry({
+                      setInquiryError('');
+                      const res = await submitPropertyInquiry({
                         property_id: property.id,
                         property_title: property.title,
-                        seller_id: property.user_id || 'demo-seller-101',
-                        seller_email: property.owner_email || property.agent?.email,
-                        seller_name: property.owner_name || property.agent?.name,
+                        seller_id: property.user_id,
                         buyer_id: user?.id || null,
                         name: inquiryForm.name,
                         email: inquiryForm.email,
@@ -620,10 +621,16 @@ function ListingPage({ property }) {
                         message: inquiryForm.message,
                       });
                       setInquiryLoading(false);
-                      setInquirySent(true);
+                      if (res.success) setInquirySent(true);
+                      else setInquiryError(res.error);
                     }}
                     className="space-y-3"
                   >
+                    {inquiryError && (
+                      <p role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-[11px] text-red-700 font-semibold">
+                        {inquiryError}
+                      </p>
+                    )}
                     <label className="block">
                       <span className="block text-[11px] text-[#111111] uppercase mb-1 font-bold">Full Name</span>
                       <input

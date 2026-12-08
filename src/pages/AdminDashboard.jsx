@@ -37,6 +37,7 @@ export default function AdminDashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [editingProperty, setEditingProperty] = useState(null);
   const [actionMessage, setActionMessage] = useState('');
+  const [actionIsError, setActionIsError] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -85,14 +86,16 @@ export default function AdminDashboard() {
       };
     });
 
-    try {
-      await verifyPropertyListing(propId, approve);
+    const res = await verifyPropertyListing(propId, approve);
+    if (res.success) {
       setActionMessage(approve ? 'Listing verified and published live to website! ✓' : 'Listing unpublished and moved to pending verification.');
-    } catch (err) {
-      console.error('Verify error:', err);
+      setActionIsError(false);
+    } else {
+      setActionMessage(res.error);
+      setActionIsError(true);
     }
-    await loadData();
-    setTimeout(() => setActionMessage(''), 4000);
+    await loadData(); // also undoes the optimistic change if it failed
+    setTimeout(() => setActionMessage(''), 6000);
   };
 
   const handleDelete = async (e, propId, title) => {
@@ -119,16 +122,21 @@ export default function AdminDashboard() {
         };
       });
 
-      await deletePropertyListing(propId);
-      setActionMessage('Listing deleted permanently.');
+      const res = await deletePropertyListing(propId);
+      setActionMessage(res.success ? 'Listing deleted permanently.' : res.error);
+      setActionIsError(!res.success);
       await loadData();
-      setTimeout(() => setActionMessage(''), 4000);
+      setTimeout(() => setActionMessage(''), 6000);
     }
   };
 
   const handleToggleInquiry = async (inqId, currentStatus) => {
     const next = currentStatus === 'unread' ? 'contacted' : 'unread';
-    await updateInquiryStatus(inqId, next);
+    const res = await updateInquiryStatus(inqId, next);
+    if (!res.success) {
+      setActionMessage(res.error);
+      setActionIsError(true);
+    }
     await loadData();
   };
 
@@ -202,9 +210,16 @@ export default function AdminDashboard() {
 
       {/* Action Flash Message */}
       {actionMessage && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold flex items-center justify-between shadow-sm">
+        <div
+          role={actionIsError ? 'alert' : 'status'}
+          className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between shadow-sm ${
+            actionIsError
+              ? 'bg-red-50 border-red-300 text-red-800'
+              : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+          }`}
+        >
           <span>{actionMessage}</span>
-          <button onClick={() => setActionMessage('')} className="text-emerald-700 hover:text-black font-bold">✕</button>
+          <button type="button" onClick={() => setActionMessage('')} className="opacity-70 hover:opacity-100 font-bold">✕</button>
         </div>
       )}
 

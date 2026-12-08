@@ -54,7 +54,8 @@ export default function SellerDashboard() {
   const handleCreateSampleListing = async () => {
     setSeeding(true);
     try {
-      await seedSampleListingForSeller(user);
+      const res = await seedSampleListingForSeller(user);
+      if (!res.success) window.alert(res.error);
       await loadDashboard();
     } catch (e) {
       console.error(e);
@@ -65,7 +66,8 @@ export default function SellerDashboard() {
 
   const handleDeleteListing = async (listingId, title) => {
     if (window.confirm(`Are you sure you want to remove the listing "${title}"?`)) {
-      await deletePropertyListing(listingId);
+      const res = await deletePropertyListing(listingId);
+      if (!res.success) window.alert(res.error);
       await loadDashboard();
     }
   };
@@ -81,7 +83,8 @@ export default function SellerDashboard() {
 
   const handleToggleInquiryStatus = async (inqId, currentStatus) => {
     const nextStatus = currentStatus === 'unread' ? 'contacted' : 'unread';
-    await updateInquiryStatus(inqId, nextStatus);
+    const res = await updateInquiryStatus(inqId, nextStatus);
+    if (!res.success) window.alert(res.error);
     await loadDashboard();
   };
 

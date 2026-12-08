@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
 import { updatePropertyListing } from '../../lib/supabase';
 
-export default function EditPropertyModal({ property, isOpen, onClose, onUpdated, isAdmin = false }) {
-  if (!isOpen || !property) return null;
+export default function EditPropertyModal(props) {
+  // Return before any hooks run in the form (hooks must not be called conditionally)
+  if (!props.isOpen || !props.property) return null;
+  return <EditPropertyForm {...props} />;
+}
 
+function EditPropertyForm({ property, onClose, onUpdated, isAdmin = false }) {
   const [formData, setFormData] = useState({
     title: property.title || '',
     category: property.category || 'Residential',
@@ -50,7 +54,7 @@ export default function EditPropertyModal({ property, isOpen, onClose, onUpdated
         if (onUpdated) onUpdated();
         onClose();
       } else {
-        setErrorMsg('Failed to update listing. Please check inputs.');
+        setErrorMsg(res.error || 'Failed to update listing. Please check inputs.');
       }
     } catch (err) {
       setErrorMsg('Error saving updates: ' + err.message);
